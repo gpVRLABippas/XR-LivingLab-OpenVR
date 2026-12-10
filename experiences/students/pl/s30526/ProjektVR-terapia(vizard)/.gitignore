@@ -1,0 +1,5 @@
+# Oryginały (>100 MB) - zostają lokalnie
+*.wav
+VR-soundtherapy 6m30s.mp4
+*.flp
+.DS_Store
