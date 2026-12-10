@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """XR Living Lab - minimal Vizard 8.3.1 starter / minimalny szablon.
-No external assets or BIOPAC required / Bez zewnetrznych zasobow i BIOPAC.
+Loaded asset / Wczytany model: SrodowiskoVizard.glb
 """
 # Shared startup pattern / Wspolny schemat uruchomienia (WorldViz Vizard 8.3.1).
 import viz
 import vizact
 import vizinput
+import vizfx
 
 def start_display():
     choice = vizinput.choose('Display mode / Tryb wyswietlania',
@@ -44,7 +45,7 @@ def start_display():
                     pass
             print('VR failed; desktop fallback / Blad VR; tryb desktop:', exc)
     viz.mouse.setOverride(viz.ON)
-    viz.MainView.setPosition([0,1.55,0])
+    viz.MainView.setPosition([0, 1.55, 0])
     print('Desktop / Monitor')
     return ('DESKTOP', None, None, None, None)
 
@@ -83,7 +84,6 @@ class ControllerButtons:
                 if pressed and not previous[i]:
                     self.bindings[i][1]()
 
-import vizshape
 import time
 
 # Configuration / Konfiguracja
@@ -117,19 +117,17 @@ def home():
         viz.MainView.setEuler([0, 0, 0])
 
 # ----- YOUR SCENE / TWOJA SCENA -----
-viz.clearcolor(.55,.65,.73)
-floor = vizshape.addBox(size=[20,.1,20])
-floor.setPosition([0,-.06,0])
-floor.color([.45,.47,.49])
-grid = vizshape.addGrid(size=[20,20],step=1)
-grid.color([.7,.7,.7])
-for x,z,color in [(-2,3,[.8,.3,.3]),(0,4,[.3,.7,.4]),(2,3,[.3,.4,.8])]:
-    landmark = vizshape.addBox(size=[.35,1.5,.35])
-    landmark.setPosition([x,.75,z])
-    landmark.color(color)
+viz.clearcolor(0.05, 0.05, 0.08)
 
-# Replace this with your experience / Tu dodaj wlasne doswiadczenie.
-# ----------------------------------
+# Wczytanie pokoju z Blender (glTF 2.0) z obsluga PBR i Emission
+pokoj = vizfx.addChild('SrodowiskoVizard.glb')
+pokoj.setPosition([0, 0, 0])
+
+# Dodatkowe swiatlo kierunkowe, aby sciany wewnatrz pokoju nie byly calkowicie ciemne
+# (kopuly za oknami swieca wlasnym swiatlem dzieki Emission)
+swiatlo = vizfx.addDirectionalLight(euler=(35, 60, 0), color=viz.WHITE)
+swiatlo.intensity(1.2)
+# ------------------------------------
 
 # ----- BIOPAC FOOTER / STOPKA BIOPAC -----
 # NDT: WorldViz biopacndt. TTL: physical parallel port via vizparallel.
@@ -236,30 +234,30 @@ def start():
     global started
     if not closing and started is None:
         started = time.monotonic()
-        marker(1,'START')
+        marker(1, 'START')
 
 def end():
     global started
     if started is not None:
         started = None
-        marker(2,'END')
+        marker(2, 'END')
 
 def abort():
     global started
     if started is not None:
         started = None
-        marker(4,'ABORT')
+        marker(4, 'ABORT')
 
 def reset():
     if closing:
         return
     abort()
     home()
-    marker(5,'RESET')
+    marker(5, 'RESET')
 
 def test_marker():
     if not closing:
-        marker(3,'TEST')
+        marker(3, 'TEST')
 
 def update():
     ttl_tick()
@@ -273,15 +271,15 @@ def update():
         end()
 
 buttons = ControllerButtons(display, [
-    ('CONTROLLER_A_BUTTON',start),
-    ('CONTROLLER_TRIGGER_BUTTON',test_marker),
-    ('CONTROLLER_B_BUTTON',end),
+    ('CONTROLLER_A_BUTTON', start),
+    ('CONTROLLER_TRIGGER_BUTTON', test_marker),
+    ('CONTROLLER_B_BUTTON', end),
 ])
-vizact.onkeydown(viz.KEY_RETURN,start)
-vizact.onkeydown(' ',test_marker)
-vizact.onkeydown('e',end)
-vizact.onkeydown('r',reset)
-vizact.onkeydown(viz.KEY_HOME,home)
+vizact.onkeydown(viz.KEY_RETURN, start)
+vizact.onkeydown(' ', test_marker)
+vizact.onkeydown('e', end)
+vizact.onkeydown('r', reset)
+vizact.onkeydown(viz.KEY_HOME, home)
 closing = False
 
 def request_exit():
@@ -300,6 +298,6 @@ def on_exit():
     marker_shutdown()
 
 vizact.onkeydown(viz.KEY_ESCAPE, request_exit)
-viz.callback(viz.EXIT_EVENT,on_exit)
-vizact.onupdate(0,update)
+viz.callback(viz.EXIT_EVENT, on_exit)
+vizact.onupdate(0, update)
 print('ENTER/A: START | SPACE/trigger: TEST | E/B: END | R: RESET | HOME: view | ESC: exit')
