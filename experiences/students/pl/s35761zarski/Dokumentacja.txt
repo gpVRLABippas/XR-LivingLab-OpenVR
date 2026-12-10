@@ -1,0 +1,2 @@
+Cel - stworzenie środowiska VR do odpalenia w programie Vizard
+Zakres - działające środowisko VR stworzone w celu wywołania efektu psychologicznego
