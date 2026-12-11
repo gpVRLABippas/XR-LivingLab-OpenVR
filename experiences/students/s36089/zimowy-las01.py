@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Cichy zakatek — zimowy las, prototyp 0.4 — w objeciach lasu (Vizard 8).
+"""Cichy zakatek — zimowy las, prototyp 0.6 — lesne schronienie (Vizard 8).
 Kod uruchamiania Desktop/OpenXR oraz funkcje mesh i box zaadaptowano
 z materialu wykladowcy: liscie_na_strumieniu_alpha_01.py.
 Przed publikacja uzupelnij autora i licencje oryginalu.
@@ -93,13 +93,17 @@ def box(position, size, color):
 SEED = 2418
 EYE_HEIGHT = 1.55
 SNOW_COUNT = 100
+INNER_RADIUS = 6.2  # odleglosc najblizszych pni
+GROUND_BOUGH_FRACTION = .45  # czesc drzew z galeziami dotykajacymi sniegu
+INNER_HEIGHT = (4.8, 6.5)
+OUTER_HEIGHT = (5.5, 8.0)
 rng = random.Random(SEED)
 display = start_display()
 FOG = (.27,.34,.40)
 viz.clearcolor(*FOG)
 try:
     viz.fogcolor(*FOG)
-    viz.fog(0.055)
+    viz.fog(0.042)
 except Exception as exc:
     print('Mgla niedostepna:', exc)
 
@@ -123,7 +127,7 @@ for ix in range(-38,38):
         x,z=ix*.8,iz*.8
         a=(x,terrain(x,z),z); b=(x+.8,terrain(x+.8,z),z)
         c=(x+.8,terrain(x+.8,z+.8),z+.8); d=(x,terrain(x,z+.8),z+.8)
-        glow=math.exp(-(x*x+z*z)/38)
+        glow=math.exp(-(x*x+z*z)/65)
         col=(.39+.32*glow,.48+.30*glow,.55+.28*glow)
         emit(a,b,c,shade(col,rng.uniform(.97,1.03)))
         emit(a,c,d,shade(col,rng.uniform(.97,1.03)))
@@ -143,14 +147,18 @@ def limb(a,b,r1,r2,color):
         emit(A[i],A[j],B[i],col); emit(B[i],A[j],B[j],col)
 
 # Miekkie, zwezajace sie platy igliwia, z osobna warstwa sniegu.
-def bough(a,angle,length,width,drop,green,snow):
+def bough(a,angle,length,width,drop,green,snow,grounded=False):
     ux,uz=math.cos(angle),math.sin(angle)
     rings=[]
+    centers=[]
     for i in range(7):
         t=i/6
         w=width*(.12+.88*math.sin(math.pi*t)**.75)*(1-.55*t)
         y=a[1]+.25*length*math.sin(math.pi*t)-drop*t*t
         x,z=a[0]+ux*length*t,a[2]+uz*length*t
+        if grounded:
+            y=max(y,terrain(x,z)+.45*w+.012)
+        centers.append((x,y,z))
         rings.append([(x-uz*w,y-.12*w,z+ux*w),(x,y+.32*w,z),(x+uz*w,y-.12*w,z-ux*w),(x,y-.45*w,z)])
     for i in range(6):
         A,B=rings[i],rings[i+1]
@@ -160,13 +168,16 @@ def bough(a,angle,length,width,drop,green,snow):
             emit(A[j],B[j],A[k],col); emit(A[k],B[j],B[k],col)
         # Snieg na grzbiecie, nie na spodzie galezi.
         def cap(R):
-            return [tuple(R[1][k]+(R[j][k]-R[1][k])*.78+(0.045 if k==1 else 0) for k in range(3)) for j in range(3)]
+            return [tuple(R[1][k]+(R[j][k]-R[1][k])*.78+((.085 if grounded else .045) if k==1 else 0) for k in range(3)) for j in range(3)]
         C,D=cap(A),cap(B)
         for j in range(2):
             col=shade(snow,1 if j==0 else .92)
             emit(C[j],D[j],C[j+1],col); emit(C[j+1],D[j],D[j+1],col)
-    end=(a[0]+ux*length,a[1]-drop,a[2]+uz*length)
-    limb(a,end,.045,.009,shade(green,.65))
+    if grounded:
+        for i in range(6):
+            limb(centers[i],centers[i+1],.045-.036*i/6,.045-.036*(i+1)/6,shade(green,.65))
+    else:
+        limb(a,centers[-1],.045,.009,shade(green,.65))
 
 
 def tree(x,z,h,near):
@@ -177,6 +188,23 @@ def tree(x,z,h,near):
     for i in range(7):
         t=i/7; u=(i+1)/7
         limb(trunk(t),trunk(u),h*.026*(1-t)+.025,h*.026*(1-u)+.015,bark)
+    # Osobny generator: nie zmienia rozmieszczenia drzew z wersji 0.5.
+    detail=random.Random(SEED+int(x*1000)*31+int(z*1000))
+    if detail.random()<GROUND_BOUGH_FRACTION:
+        a=trunk(.13)
+        for k in range(detail.randint(2,4)):
+            ang=detail.uniform(0,math.tau)
+            L=h*detail.uniform(.23,.32)
+            ex,ez=a[0]+math.cos(ang)*L,a[2]+math.sin(ang)*L
+            if math.hypot(ex,ez)<4.0:
+                continue
+            drop=a[1]-terrain(ex,ez)
+            bough(a,ang,L,L*.32,drop,green,snow,grounded=True)
+            peak=(ex,terrain(ex,ez)+.10,ez)
+            rim=[(ex+.32*math.cos(j*math.tau/12),0,ez+.24*math.sin(j*math.tau/12)) for j in range(12)]
+            rim=[(px,terrain(px,pz)+.008,pz) for px,_,pz in rim]
+            for j in range(12):
+                emit(peak,rim[j],rim[(j+1)%12],shade(snow,.90))
     levels=9 if near else 7
     for j in range(levels):
         t=.19+j*.73/levels
@@ -199,26 +227,23 @@ def tree(x,z,h,near):
     for k in range(4):
         bough(trunk(.91),k*math.tau/4,h*.065,h*.035,h*.02,green,snow)
 
-for ring,(radius,count) in enumerate([(3.7,8),(6.6,12),(10.5,17),(15.5,22),(22,28)]):
+# Luzne, nieregularne grupy w centrum; gestsze tlo.
+# Brak sztucznych galezi nad glowa: otwarte, bezpieczne centrum.
+for ring,(radius,count) in enumerate([(INNER_RADIUS,7),(9.5,12),(13.5,19),(18.5,25),(24,30)]):
     for i in range(count):
-        angle=math.tau*(i+.43*(ring%2))/count+rng.uniform(-.065,.065)
-        d=radius+rng.uniform(-.28,.28) if ring==0 else radius+rng.uniform(-.6,.6)
-        tree(d*math.cos(angle),d*math.sin(angle),rng.uniform(10,13) if ring==0 else rng.uniform(10,16),ring<2)
+        angle=math.tau*(i+.43*(ring%2))/count+rng.uniform(-.13,.13)
+        d=radius+rng.uniform(0,.8) if ring==0 else radius+rng.uniform(-.8,.8)
+        h=rng.uniform(*(INNER_HEIGHT if ring==0 else OUTER_HEIGHT))
+        tree(d*math.cos(angle),d*math.sin(angle),h,ring<2)
 
-# Dodatkowe galezie nad glowa tworza sklepienie, z prześwitem w centrum.
-for i in range(12):
-    a=i*math.tau/12+.15
-    r=4.0
-    bough((r*math.cos(a),rng.uniform(4.5,5.5),r*math.sin(a)),a+math.pi,2.9,.85,.55,(.15,.23,.26),(.60,.69,.76))
-
-# Male swierki zamykaja widok na horyzont.
-for i in range(18):
-    a=i*math.tau/18+.2; d=rng.uniform(5.2,9)
-    tree(d*math.cos(a),d*math.sin(a),rng.uniform(2.8,4.4),False)
+# Male swierki wypelniaja dalsze przeswity, nie centrum.
+for i in range(14):
+    a=i*math.tau/14+rng.uniform(-.18,.18); d=rng.uniform(10.5,16)
+    tree(d*math.cos(a),d*math.sin(a),rng.uniform(2.4,3.8),False)
 
 # Zaokraglone zaspy o nieregularnych obrysach.
 for i in range(48):
-    a=rng.uniform(0,math.tau); d=rng.uniform(2.1,14)
+    a=rng.uniform(0,math.tau); d=rng.uniform(3.2,14)
     x,z=d*math.cos(a),d*math.sin(a); r=rng.uniform(.4,1.25); h=rng.uniform(.09,.30)
     rings=[]
     for j in range(5):
@@ -290,8 +315,8 @@ KEYFRAMES = [
  (0.40, (1.02,0.84,0.76), (0.46,0.39,0.40)),
  (0.50, (0.82,0.65,0.76), (0.35,0.29,0.40)),
  (0.60, (0.59,0.68,0.86), (0.20,0.26,0.37)),
- (0.70, (0.43,0.56,0.77), (0.12,0.18,0.28)),
- (0.80, (0.38,0.50,0.69), (0.09,0.14,0.23)),
+ (0.70, (0.53,0.64,0.80), (0.12,0.18,0.28)),
+ (0.80, (0.48,0.59,0.75), (0.09,0.14,0.23)),
  (0.90, (0.56,0.64,0.80), (0.22,0.28,0.39)),
  (1.00, (0.92,0.72,0.70), (0.40,0.32,0.36)),
 ]
