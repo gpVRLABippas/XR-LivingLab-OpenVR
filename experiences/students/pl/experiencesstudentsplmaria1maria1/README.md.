@@ -37,3 +37,9 @@ Przeprowadzoan próba: próba uruchomienia środowiska w Vizard 8 na monitorze k
 Wynik: Test nie został ukończony. Podczas wystąpił błąd.
 Komunikat wskazywał na blokadę pliku przez zabezpieczenia windows.
 Status:środowisko wymaga dalszej diagnostyki. Nie potwierdzono jeszcze poprawnego działania sceny 3d.
+
+Autorstwo i licencjowanie
+Projekt znajduje się na etapie koncepcyjnym i przygotowania środowiska.
+Repozytorium źródłowe udostepniono na licencji GNU GPL v3.0
+Na obecnym etapie nie dodano własnnych grafik ani dodatkowych zasobów zewenetrznych.
+Licencje materiałów wykorzystanych podczas dalszej implementacji zostaną zweyfikowane i odpowiednio opisane.
