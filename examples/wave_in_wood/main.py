@@ -10,9 +10,12 @@ import vizshape
 
 TAU = 2.0 * math.pi
 PERIOD = 7.0
-CAMERA_START = (7.0, 3.65, 1.56)
+DEFAULT_DISTANCE = 4.65
+PAIR_OFFSET = 1.42
+EYE_HEIGHT = 1.60
+BASE_BOTTOM = .23
 HERE = Path(__file__).resolve().parent
-GALLERY_ANCHOR = (0.0, 0.0, 1.0)
+GALLERY_HINT = (0.0, 1.0)
 
 OAK = (0.31, 0.17, 0.095)
 END_GRAIN = (0.47, 0.27, 0.15)
@@ -58,14 +61,100 @@ def load_gallery():
                 return model, label
         except Exception as error:
             print('Nie mozna wczytac galerii:', label, error)
-    print('Brak gallery.osgb; uzywam sali zastepczej.')
-    return None, 'sala zastepcza'
+    print('Brak gallery.osgb; wyswietlam sama rzezbe, bez dobudowanej sali.')
+    return None, 'bez modelu galerii'
+
+
+def orient(x, z, degrees):
+    a = math.radians(degrees)
+    return x*math.cos(a) + z*math.sin(a), z*math.cos(a) - x*math.sin(a)
+
+
+def floor_at(x, z):
+    # Test the lower storey only, not a ceiling or an upper gallery.
+    hit = viz.intersect((x,.45,z), (x,-.55,z))
+    if hit.valid and abs(hit.normal[1]) > .8:
+        return hit.point[1]
+    return None
+
+
+def view_clear(x, y, z, heading, distance, height=EYE_HEIGHT, target=1.25, front=0):
+    dx,dz = orient(0,-distance,heading)
+    ex,ez = x+dx,z+dz
+    ef = floor_at(ex,ez)
+    if ef is None or abs(ef-y) > .13:
+        return False
+    eye = (ex,y+height,ez)
+    targets = [orient(u,0,front) + (h,) for u in (-PAIR_OFFSET,PAIR_OFFSET)
+               for h in (target,.68)]
+    return not any(viz.intersect(eye, (x+ox,y+h,z+oz)).valid
+                   for ox,oz,h in targets)
+
+
+def stage_for(model):
+    if model is None:
+        return (0.,0.,0.), 0., DEFAULT_DISTANCE, (-170,170)
+    try:
+        bb = model.getBoundingBox()
+        cx, _, cz = bb.center
+        if not (math.isfinite(cx) and math.isfinite(cz)):
+            raise ValueError('invalid gallery bounds')
+        # Candidate points start in the middle, not at the doorway/spawn.
+        grid = [(cx+dx,cz+dz) for dx in (0,-1.2,1.2,-2.4,2.4)
+                for dz in (0,-1.2,1.2,-2.4,2.4)]
+        grid.sort(key=lambda p: math.dist(p,(cx,cz)))
+        hx,hz = GALLERY_HINT
+        grid += [(hx+dx,hz+dz) for dx,dz in ((0,0),(-1.5,0),(1.5,0),(0,1.8),(0,-1.8))]
+        for x,z in grid:
+            y = floor_at(x,z)
+            if y is None:
+                continue
+            for heading in (0,180,90,-90,45,-45,135,-135):
+                # Full frame footprint and volume must fit on level, empty floor.
+                footprint = [orient(u,v,heading) for u in (-2.67,-1.42,0,1.42,2.06)
+                             for v in (-.22,.22)]
+                ff = [floor_at(x+dx,z+dz) for dx,dz in footprint]
+                if any(f is None or abs(f-y)>.10 for f in ff):
+                    continue
+                anchors = [orient(u,v,heading) for u,v in
+                           ((-2.70,-.31),(2.09,-.31),(-2.70,.31),(2.09,.31))]
+                if any(viz.intersect((x+ax,y+h,z+az),(x+bx,y+h,z+bz)).valid
+                       for (ax,az),(bx,bz) in ((anchors[0],anchors[1]),
+                                              (anchors[2],anchors[3]),
+                                              (anchors[0],anchors[3]),
+                                              (anchors[1],anchors[2]))
+                       for h in (.28,1.1,2.15)):
+                    continue
+                for distance in (DEFAULT_DISTANCE,4.0,3.55,3.2,2.95):
+                    if not view_clear(x,y,z,heading,distance,front=heading):
+                        continue
+                    # Keep only the contiguous part of the orbit with no wall/door.
+                    limits = []
+                    for sign in (-1,1):
+                        clear = 0
+                        for a in range(7,57,7):
+                            if not all(view_clear(x,y,z,heading+sign*a,r,h,t,front=heading)
+                                       for r,h,t in ((distance,EYE_HEIGHT,1.25),
+                                                     (2.9,EYE_HEIGHT,1.25))):
+                                break
+                            clear = a
+                        limits.append(sign*clear)
+                    print('Rzezba: wolna podloga i linia widzenia.', (x,y,z), heading)
+                    return (x,y,z), heading, distance, tuple(limits)
+    except Exception as error:
+        print('Nie mozna sprawdzic geometrii galerii:', error)
+    print('Nie wykryto wolnego pola w galerii; uzywam widoku przy punkcie demonstracyjnym.')
+    x,z = GALLERY_HINT
+    return (x,0.,z), 0., 3.45, (-14,14)
 
 
 gallery, gallery_source = load_gallery()
-origin = GALLERY_ANCHOR if gallery is not None else (0.0, 0.0, 0.0)
+origin, stage_yaw, start_distance, orbit_limits = stage_for(gallery)
+camera_start = (0., start_distance, EYE_HEIGHT)
 sculpture = viz.addGroup()
-sculpture.setPosition(origin)
+left_x,left_z = orient(-PAIR_OFFSET,0,stage_yaw)
+sculpture.setPosition((origin[0]+left_x, origin[1]-BASE_BOTTOM, origin[2]+left_z))
+sculpture.setEuler((stage_yaw,0,0))
 
 
 def box(size, pos, color, parent=sculpture):
@@ -85,10 +174,10 @@ def ball(pos, scale, color, parent=sculpture):
     return node
 
 
-def shaft(radius, pos, length=1.0, color=METAL):
+def shaft(radius, pos, length=1.0, color=METAL, parent=sculpture):
     node = vizshape.addCylinder(height=length, radius=radius,
                                 axis=vizshape.AXIS_Z, slices=16)
-    node.setParent(sculpture)
+    node.setParent(parent)
     node.setPosition(pos)
     node.color(color)
     return node
@@ -103,14 +192,7 @@ def between(node, start, end):
     node.setScale(1.0, 1.0, length)
 
 
-# Low plinth, oak frame and contrasting mechanical strip.
-if gallery is None:
-    box((10, .12, 12), (0, -.06, 1), (.49, .43, .37), parent=viz.WORLD)
-    box((10, 3.6, .12), (0, 1.8, 5.2), (.77, .76, .71), parent=viz.WORLD)
-    for side in (-1, 1):
-        box((.12, 3.6, 12), (side * 5, 1.8, 1),
-            (.72, .71, .66), parent=viz.WORLD)
-box((2.72, 0.22, 0.88), (0, 0.11, 0.02), (0.21, 0.23, 0.24))
+# Only the sculpture and its original oak frame. The floor belongs to the gallery.
 box((2.53, 0.12, 0.36), (0, 0.29, 0), OAK)
 box((2.53, 0.11, 0.32), (0, 2.38, 0), OAK)
 for side in (-1, 1):
@@ -150,12 +232,13 @@ def bump(x, y, xc, yc, sx, sy):
 
 
 def carved(rows, axis='y', face=False, sections=26, sides=32, parent=sculpture,
-           warm=0.0, bend=0.0):
+           warm=0.0, bend=0.0, flutes=0.0):
     def sample(t, a):
         h, rx, ry, offset = profile(rows, t)
         c, d = math.cos(a), math.sin(a)
         # Long low-amplitude cuts stay legible in side light.
-        cut = 1 + .014*math.cos(11*a + 1.9*t) + .008*math.cos(19*a - 1.4*t)
+        cut = 1 + .0032*math.cos(11*a + 1.9*t) + .0013*math.cos(19*a - 1.4*t)
+        cut += flutes * (1-t)**1.5 * math.cos(8*a + 1.8*t)
         x, y = max(.0001, rx)*c*cut, max(.0001, ry)*d*cut
         if axis == 'z':
             return (x + offset, y + bend * t*t, h)
@@ -186,13 +269,13 @@ def carved(rows, axis='y', face=False, sections=26, sides=32, parent=sculpture,
             long = minus(sample(min(1,t+eps),a), sample(max(0,t-eps),a))
             around = minus(sample(t,a+eps), sample(t,a-eps))
             n = unit(cross(long, around) if axis == 'y' else cross(around, long))
-            streaks = (.018*math.sin(13*a + 10*t + 1.3*math.sin(5*t))
-                       + .010*math.sin(29*a + 5*t))
-            shade = (.024*math.cos(a-.8) + streaks + warm)
+            streaks = (.0043*math.sin(13*a + 10*t + 1.3*math.sin(5*t))
+                       + .0021*math.sin(29*a + 5*t))
+            shade = (.011*math.cos(a-.8) + streaks + warm)
             if face and p[2] < -.025:
                 shade -= .060*bump(abs(p[0]), p[1], .048, .025, .025, .007)
                 shade -= .055*bump(p[0], p[1], 0, -.093, .041, .005)
-            rgb = (.80+shade, .566+shade*.85, .335+shade*.66)
+            rgb = (.765+shade, .548+shade*.78, .363+shade*.63)
             ring.append((p,n,rgb))
         rings.append(ring)
     viz.startLayer(viz.TRIANGLES)
@@ -349,26 +432,135 @@ def pose(phase):
         spoke.setEuler((0, 0, -math.degrees(8 * phase)))
 
 
-state = dict(t=0.0, yaw=CAMERA_START[0], radius=CAMERA_START[1],
-             height=CAMERA_START[2], focus=1.30, paused=False, speed=1.0)
-hud = viz.addText('Fala w drewnie | SPACJA: pauza | strzalki: widok | F: detal | R: reset',
+
+# Counterpoint: the dancer transfers weight with the feet planted.
+dancer = viz.addGroup()
+right_x,right_z = orient(PAIR_OFFSET,0,stage_yaw)
+dancer.setPosition((origin[0]+right_x,origin[1],origin[2]+right_z))
+dancer.setEuler((stage_yaw,0,0))
+box((1.22,.10,.53),(0,.05,.05),OAK,parent=dancer)
+box((.034,.92,.034),(0,.52,.225),DARK,parent=dancer)
+
+pelvis = viz.addGroup(parent=dancer)
+bodice = viz.addGroup(parent=pelvis)
+bodice.setPosition((0,.085,0))
+carved([(-.40,.201,.137,-.006),(-.34,.190,.128,.002),
+        (-.22,.177,.111,.008),(-.07,.154,.104,.008),
+        (.065,.127,.087,.005),(.105,.108,.073,.002)],
+       parent=pelvis, sections=30, sides=44, warm=-.047, flutes=.091)
+carved([(-.055,.111,.075,0),(.025,.092,.069,.004),
+        (.13,.103,.074,.005),(.227,.143,.090,-.007),
+        (.315,.162,.076,.002),(.36,.125,.061,.009),
+        (.394,.059,.051,.015),(.47,.049,.048,.015)],
+       parent=bodice, sections=30, sides=36, warm=.012)
+
+d_head = viz.addGroup(parent=bodice)
+d_head.setPosition((0,.574,.004))
+carved([(-.113,.016,.029,-.006),(-.095,.049,.052,-.007),
+        (-.064,.066,.067,-.002),(-.023,.081,.078,.001),
+        (.025,.088,.079,.010),(.075,.082,.074,.016),
+        (.111,.055,.057,.020),(.127,.002,.003,.021)],
+       parent=d_head, face=True, sections=43,sides=52,warm=.055)
+ball((0,.095,.070),(.081,.068,.064),END_GRAIN,d_head)
+ball((0,.128,.110),(.045,.038,.040),END_GRAIN,d_head)
+
+short_limb = [(0,.038,.037,0),(.23,.044,.040,.002),(.54,.038,.033,.004),
+              (.82,.028,.026,.002),(1,.023,.022,0)]
+shin_profile = [(0,.034,.031,0),(.20,.040,.032,.002),(.46,.036,.028,.002),
+                (.80,.023,.022,0),(1,.017,.017,0)]
+dancer_arms, dancer_legs = [], []
+for side in (-1,1):
+    for body, profiles, coll in ((bodice,(short_limb,shin_profile),dancer_arms),
+                                 (dancer,(short_limb,shin_profile),dancer_legs)):
+        pair = [carved(p,axis='z',parent=body,sections=15,sides=20,warm=.025)
+                for p in profiles]
+        if body is bodice:
+            hand = carved([(0,.019,.016,0),(.36,.026,.014,.002),
+                           (.75,.022,.010,.003),(1,.002,.003,0)],
+                          axis='z', parent=body, sections=12, sides=20,warm=.034)
+            pair.append(hand)
+        coll.append((side,pair))
+    ball((side*.137,.129,-.047),(.044,.029,.081),END_GRAIN,dancer)
+
+hip_rods = []
+for side in (-1,1):
+    wheel_x = side*.375
+    shaft(.081,(wheel_x,.205,-.102),.043,BRASS,dancer)
+    axle = box((.124,.016,.025),(wheel_x,.205,-.132),METAL,parent=dancer)
+    drive = shaft(.009,(0,0,0),color=BRASS,parent=dancer)
+    hip_rods.append((side,wheel_x,axle,drive))
+between(shaft(.015,(0,0,0),parent=dancer),(-.443,.206,-.055),(.443,.206,-.055))
+
+
+def place_link(node,a,b):
+    node.setPosition(a)
+    node.lookAt(b)
+    node.setScale(1,1,math.dist(a,b))
+
+
+def dance_points(phase, side):
+    # Hip travel, rack and torso counter-rotation are phase-linked; ankles stay fixed.
+    cx = .116*math.sin(phase)
+    cy = 1.027-.035*math.cos(2*phase)
+    roll = .155*math.sin(phase+.38)
+    cz = .043*math.sin(phase+.62)
+    hip = (cx+side*.083*math.cos(roll),cy-.137+side*.083*math.sin(roll),cz)
+    ankle = (side*.137,.165,-.005)
+    knee = ((hip[0]+ankle[0])*.5+side*.018,
+            (hip[1]+ankle[1])*.5-.028,
+            (hip[2]+ankle[2])*.5-.091-.023*math.cos(phase+side*1.1))
+    return (cx,cy,cz,roll), (hip,knee,ankle)
+
+
+def dance_pose(phase):
+    cx,cy,cz,roll = dance_points(phase,1)[0]
+    pelvis.setPosition((cx,cy,cz))
+    pelvis.setEuler((6*math.cos(phase+.35),0,math.degrees(roll)))
+    bodice.setEuler((-9*math.cos(phase+.12),3*math.sin(phase),-12*math.sin(phase+.28)))
+    d_head.setEuler((5*math.sin(phase-.30),-2,-3*math.sin(phase)))
+    for side,(thigh,shin) in dancer_legs:
+        _,(hip,knee,ankle) = dance_points(phase,side)
+        place_link(thigh,hip,knee)
+        place_link(shin,knee,ankle)
+    for side,(upper,fore,hand) in dancer_arms:
+        sweep = math.sin(phase-.58+side*.42)
+        shoulder = (side*.132,.296,0)
+        elbow = (side*(.258+.038*sweep),.107+.025*sweep,-.050-side*.011)
+        wrist = (side*(.302+.060*sweep),-.073+.037*sweep,-.093)
+        tip = (wrist[0]+side*.023,wrist[1]-.078,wrist[2]-.019)
+        for node,a,b in ((upper,shoulder,elbow),(fore,elbow,wrist),(hand,wrist,tip)):
+            place_link(node,a,b)
+    for side,x,arm,rod in hip_rods:
+        a = phase+side*.52
+        arm.setEuler((0,0,math.degrees(a)))
+        lower = (x+.061*math.cos(a),.205+.061*math.sin(a),-.154)
+        upper = (cx+side*.135*math.cos(roll),cy+side*.135*math.sin(roll)-.06,cz-.083)
+        between(rod,lower,upper)
+
+
+state = dict(t=0.0, yaw=camera_start[0], radius=camera_start[1],
+             height=camera_start[2], focus=1.25, feature=0, paused=False, speed=1.0)
+hud = viz.addText('Fala w drewnie / Tancerka | SPACJA: pauza | strzalki: widok | F/G: detale | R: reset',
                   parent=viz.SCREEN)
 hud.setPosition(.025, .94)
 hud.fontSize(18)
 
 
 def view():
-    angle = math.radians(state['yaw'])
+    angle = math.radians(stage_yaw + state['yaw'])
     radius = state['radius']
-    viz.MainView.setPosition((origin[0] + radius * math.sin(angle),
-                              origin[1] + state['height'],
-                              origin[2] - radius * math.cos(angle)))
-    viz.MainView.lookAt((origin[0], origin[1]+state['focus'], origin[2]))
+    tx,tz = orient(state['feature']*PAIR_OFFSET,0,stage_yaw)
+    eye = (origin[0] + tx + radius * math.sin(angle),
+           origin[1] + state['height'],
+           origin[2] + tz - radius * math.cos(angle))
+    target = (origin[0]+tx,origin[1]+state['focus'],origin[2]+tz)
+    viz.MainView.setPosition(eye)
+    viz.MainView.lookAt(target)
 
 
 def status():
     label = 'PAUZA' if state['paused'] else 'RUCH'
-    hud.message('Fala w drewnie | %s %.2fx | SPACJA: pauza | 1/2/3: tempo | strzalki: widok | R: reset'
+    hud.message('Fala w drewnie / Tancerka | %s %.2fx | SPACJA: pauza | 1/2/3: tempo | strzalki: widok | R: reset'
                 % (label, state['speed']))
 
 
@@ -383,39 +575,78 @@ def speed(value):
 
 
 def reset_camera():
-    state['yaw'], state['radius'], state['height'] = CAMERA_START
-    state['focus'] = 1.30
+    state['yaw'], state['radius'], state['height'] = camera_start
+    state.update(focus=1.25,feature=0)
     view()
 
 
-def close_up():
-    if state['focus'] > 1.5:
+def close_up(feature):
+    if state['feature'] == feature:
         reset_camera()
-    else:
-        state.update(radius=1.47, height=2.02, focus=1.94)
-        view()
-
+        return
+    tx,tz = orient(feature*PAIR_OFFSET,0,stage_yaw)
+    distance = 1.47 if feature < 0 else 1.82
+    height = 1.88 if feature < 0 else 1.54
+    target = 1.71 if feature < 0 else 1.15
+    if gallery is not None:
+        dx,dz = orient(0,-distance,stage_yaw)
+        ex,ez = origin[0]+tx+dx, origin[2]+tz+dz
+        try:
+            hit = gallery.intersect((ex,origin[1]+height,ez),
+                                    (origin[0]+tx,origin[1]+target,origin[2]+tz))
+            ground = gallery.intersect((ex,.45,ez),(ex,-.55,ez))
+            if hit.valid or not ground.valid:
+                print('Detal zasloniety przez geometrie galerii; zostawiam plan ogolny.')
+                return
+        except Exception as error:
+            print('Nie mozna sprawdzic punktu detalu:',error)
+            return
+    state.update(yaw=0,radius=distance,height=height,focus=target,feature=feature)
+    view()
 
 def reset():
     state.update(t=0.0, paused=False, speed=1.0)
     reset_camera()
     pose(0)
+    dance_pose(.58)
     status()
 
 
 def update():
     dt = min(max(viz.getFrameElapsed(), 0.0), 0.05)
     pressed = viz.key.isDown
+    old_yaw,old_radius = state['yaw'],state['radius']
     state['yaw'] += 40 * dt * (int(pressed(viz.KEY_RIGHT)) - int(pressed(viz.KEY_LEFT)))
-    if gallery is not None:
-        state['yaw'] = max(-56, min(56, state['yaw']))
+    if state['feature']:
+        state['yaw'] = 0
+    elif gallery is not None:
+        state['yaw'] = max(orbit_limits[0], min(orbit_limits[1], state['yaw']))
     zoom = int(pressed(viz.KEY_DOWN)) - int(pressed(viz.KEY_UP))
-    state['radius'] = min(4.0 if gallery is not None else 5.5,
-                          max(1.47, state['radius'] + zoom * dt * 1.25))
+    if not state['feature']:
+        state['radius'] = min(start_distance if gallery is not None else 6.0,
+                              max(2.90, state['radius'] + zoom * dt * 1.25))
+    if (gallery is not None and not state['feature']
+            and (state['yaw'],state['radius']) != (old_yaw,old_radius)):
+        a = stage_yaw + state['yaw']
+        dx,dz = orient(0,-state['radius'],a)
+        ex,ez = origin[0]+dx,origin[2]+dz
+        try:
+            eye = (ex,origin[1]+state['height'],ez)
+            ground = gallery.intersect((ex,.45,ez),(ex,-.55,ez))
+            clear = (ground.valid and abs(ground.point[1]-origin[1]) < .13
+                     and all(not gallery.intersect(eye,
+                                  (origin[0]+x,origin[1]+1.25,origin[2]+z)).valid
+                             for x,z in ((left_x,left_z),(right_x,right_z))))
+        except Exception:
+            clear = False
+        if not clear:
+            state['yaw'],state['radius'] = old_yaw,old_radius
     view()
     if not state['paused']:
         state['t'] = (state['t'] + dt * state['speed']) % PERIOD
-        pose(TAU * state['t'] / PERIOD)
+        phase = TAU * state['t'] / PERIOD
+        pose(phase)
+        dance_pose(phase + .58)
 
 
 reset()
@@ -425,6 +656,7 @@ vizact.onkeydown('2', speed, 1.0)
 vizact.onkeydown('3', speed, 1.5)
 vizact.onkeydown('r', reset)
 vizact.onkeydown(viz.KEY_HOME, reset_camera)
-vizact.onkeydown('f', close_up)
+vizact.onkeydown('f', close_up, -1)
+vizact.onkeydown('g', close_up, 1)
 vizact.onkeydown(viz.KEY_ESCAPE, viz.quit)
 vizact.onupdate(0, update)
