@@ -32,3 +32,8 @@ Projekt wykorzystuje inspirację przykładem „Leaves on Stream” z repozytori
  7. Informacje o zasobach
 
 Wykorzystane zasoby i ich licencje zostaną wyszczególnione przed publikacją projektu.
+Test środowiska VR na monitorze
+Przeprowadzoan próba: próba uruchomienia środowiska w Vizard 8 na monitorze komputera.
+Wynik: Test nie został ukończony. Podczas wystąpił błąd.
+Komunikat wskazywał na blokadę pliku przez zabezpieczenia windows.
+Status:środowisko wymaga dalszej diagnostyki. Nie potwierdzono jeszcze poprawnego działania sceny 3d.
