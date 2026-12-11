@@ -11,6 +11,7 @@ import vizshape
 TAU = 2.0 * math.pi
 PERIOD = 7.0
 DEFAULT_DISTANCE = 4.65
+SETBACK_METERS = 4.0
 PAIR_OFFSET = 1.42
 EYE_HEIGHT = 1.60
 BASE_BOTTOM = .23
@@ -149,8 +150,19 @@ def stage_for(model):
 
 
 gallery, gallery_source = load_gallery()
-origin, stage_yaw, start_distance, orbit_limits = stage_for(gallery)
+old_origin, stage_yaw, old_distance, orbit_limits = stage_for(gallery)
+# "Back" is away from the original viewer, along the exhibit's local +Z.
+shift_x,shift_z = orient(0., SETBACK_METERS, stage_yaw)
+origin = (old_origin[0]+shift_x, old_origin[1], old_origin[2]+shift_z)
+start_distance = old_distance + SETBACK_METERS
 camera_start = (0., start_distance, EYE_HEIGHT)
+if gallery is not None:
+    try:
+        # Keep the requested offset exact, and make any obstruction visible in the log.
+        if not view_clear(*origin, stage_yaw, start_distance, front=stage_yaw):
+            print('Po przesunieciu o 4 m: sprawdz w Vizardzie linie widzenia do rzezb.')
+    except Exception as error:
+        print('Nie mozna sprawdzic nowego ustawienia:',error)
 sculpture = viz.addGroup()
 left_x,left_z = orient(-PAIR_OFFSET,0,stage_yaw)
 sculpture.setPosition((origin[0]+left_x, origin[1]-BASE_BOTTOM, origin[2]+left_z))
@@ -232,13 +244,12 @@ def bump(x, y, xc, yc, sx, sy):
 
 
 def carved(rows, axis='y', face=False, sections=26, sides=32, parent=sculpture,
-           warm=0.0, bend=0.0, flutes=0.0):
+           warm=0.0, bend=0.0):
     def sample(t, a):
         h, rx, ry, offset = profile(rows, t)
         c, d = math.cos(a), math.sin(a)
         # Long low-amplitude cuts stay legible in side light.
         cut = 1 + .0032*math.cos(11*a + 1.9*t) + .0013*math.cos(19*a - 1.4*t)
-        cut += flutes * (1-t)**1.5 * math.cos(8*a + 1.8*t)
         x, y = max(.0001, rx)*c*cut, max(.0001, ry)*d*cut
         if axis == 'z':
             return (x + offset, y + bend * t*t, h)
@@ -444,43 +455,52 @@ box((.034,.92,.034),(0,.52,.225),DARK,parent=dancer)
 pelvis = viz.addGroup(parent=dancer)
 bodice = viz.addGroup(parent=pelvis)
 bodice.setPosition((0,.085,0))
-carved([(-.40,.201,.137,-.006),(-.34,.190,.128,.002),
-        (-.22,.177,.111,.008),(-.07,.154,.104,.008),
-        (.065,.127,.087,.005),(.105,.108,.073,.002)],
-       parent=pelvis, sections=30, sides=44, warm=-.047, flutes=.091)
-carved([(-.055,.111,.075,0),(.025,.092,.069,.004),
-        (.13,.103,.074,.005),(.227,.143,.090,-.007),
-        (.315,.162,.076,.002),(.36,.125,.061,.009),
-        (.394,.059,.051,.015),(.47,.049,.048,.015)],
-       parent=bodice, sections=30, sides=36, warm=.012)
-
+# Plain varnished-wood lay figure: no clothes, hair or facial features.
+MANNEQUIN = (.79,.61,.41)
+JOINTS = (.66,.45,.27)
+PEGS = (.46,.30,.18)
+ball((0,-.025,0),(.137,.124,.090),MANNEQUIN,pelvis)
+ball((0,.018,0),(.069,.052,.059),JOINTS,bodice)
+carved([(-.040,.041,.046,0),(.011,.078,.073,.005),
+        (.113,.108,.086,.005),(.230,.144,.082,.002),
+        (.305,.143,.066,.002),(.335,.104,.049,.004),
+        (.346,.052,.039,.005),(.348,.001,.001,.005)],
+       parent=bodice, sections=24, sides=32, warm=.051)
+ball((0,.380,.004),(.048,.061,.047),JOINTS,bodice)
 d_head = viz.addGroup(parent=bodice)
-d_head.setPosition((0,.574,.004))
-carved([(-.113,.016,.029,-.006),(-.095,.049,.052,-.007),
-        (-.064,.066,.067,-.002),(-.023,.081,.078,.001),
-        (.025,.088,.079,.010),(.075,.082,.074,.016),
-        (.111,.055,.057,.020),(.127,.002,.003,.021)],
-       parent=d_head, face=True, sections=43,sides=52,warm=.055)
-ball((0,.095,.070),(.081,.068,.064),END_GRAIN,d_head)
-ball((0,.128,.110),(.045,.038,.040),END_GRAIN,d_head)
+d_head.setPosition((0,.503,0))
+ball((0,.010,-.002),(.081,.112,.077),MANNEQUIN,d_head)
 
-short_limb = [(0,.038,.037,0),(.23,.044,.040,.002),(.54,.038,.033,.004),
-              (.82,.028,.026,.002),(1,.023,.022,0)]
-shin_profile = [(0,.034,.031,0),(.20,.040,.032,.002),(.46,.036,.028,.002),
-                (.80,.023,.022,0),(1,.017,.017,0)]
+short_limb = [(0,.020,.020,0),(.14,.035,.034,.002),
+              (.40,.042,.037,.002),(.69,.032,.030,.002),
+              (.91,.026,.025,0),(1,.015,.015,0)]
+shin_profile = [(0,.016,.017,0),(.18,.033,.031,.002),
+                (.47,.035,.029,.002),(.79,.024,.021,0),
+                (.93,.019,.018,0),(1,.012,.013,0)]
 dancer_arms, dancer_legs = [], []
 for side in (-1,1):
     for body, profiles, coll in ((bodice,(short_limb,shin_profile),dancer_arms),
                                  (dancer,(short_limb,shin_profile),dancer_legs)):
-        pair = [carved(p,axis='z',parent=body,sections=15,sides=20,warm=.025)
+        pair = [carved(p,axis='z',parent=body,sections=15,sides=20,warm=.055)
                 for p in profiles]
+        joint_sizes = (.043,.033,.024) if body is bodice else (.046,.038,.024)
+        joints = [(ball((0,0,0),(w,w,w),JOINTS,body),
+                   ball((0,0,0),(w*.48,w*.48,.009),PEGS,body),w)
+                  for w in joint_sizes]
         if body is bodice:
-            hand = carved([(0,.019,.016,0),(.36,.026,.014,.002),
-                           (.75,.022,.010,.003),(1,.002,.003,0)],
-                          axis='z', parent=body, sections=12, sides=20,warm=.034)
+            hand = carved([(0,.011,.013,0),(.26,.021,.015,0),
+                           (.66,.022,.012,0),(.91,.011,.009,0),(1,.001,.001,0)],
+                          axis='z',parent=body,sections=12,sides=20,warm=.055)
             pair.append(hand)
-        coll.append((side,pair))
-    ball((side*.137,.129,-.047),(.044,.029,.081),END_GRAIN,dancer)
+        coll.append((side,pair,joints))
+    ball((side*.137,.130,-.047),(.044,.030,.081),MANNEQUIN,dancer)
+
+
+def move_joints(joints, points):
+    for (joint,peg,width),(x,y,z) in zip(joints,points):
+        joint.setPosition((x,y,z))
+        peg.setPosition((x,y,z-width*.93))
+
 
 hip_rods = []
 for side in (-1,1):
@@ -518,11 +538,12 @@ def dance_pose(phase):
     pelvis.setEuler((6*math.cos(phase+.35),0,math.degrees(roll)))
     bodice.setEuler((-9*math.cos(phase+.12),3*math.sin(phase),-12*math.sin(phase+.28)))
     d_head.setEuler((5*math.sin(phase-.30),-2,-3*math.sin(phase)))
-    for side,(thigh,shin) in dancer_legs:
+    for side,(thigh,shin),joints in dancer_legs:
         _,(hip,knee,ankle) = dance_points(phase,side)
         place_link(thigh,hip,knee)
         place_link(shin,knee,ankle)
-    for side,(upper,fore,hand) in dancer_arms:
+        move_joints(joints,(hip,knee,ankle))
+    for side,(upper,fore,hand),joints in dancer_arms:
         sweep = math.sin(phase-.58+side*.42)
         shoulder = (side*.132,.296,0)
         elbow = (side*(.258+.038*sweep),.107+.025*sweep,-.050-side*.011)
@@ -530,6 +551,7 @@ def dance_pose(phase):
         tip = (wrist[0]+side*.023,wrist[1]-.078,wrist[2]-.019)
         for node,a,b in ((upper,shoulder,elbow),(fore,elbow,wrist),(hand,wrist,tip)):
             place_link(node,a,b)
+        move_joints(joints,(shoulder,elbow,wrist))
     for side,x,arm,rod in hip_rods:
         a = phase+side*.52
         arm.setEuler((0,0,math.degrees(a)))
@@ -623,7 +645,7 @@ def update():
         state['yaw'] = max(orbit_limits[0], min(orbit_limits[1], state['yaw']))
     zoom = int(pressed(viz.KEY_DOWN)) - int(pressed(viz.KEY_UP))
     if not state['feature']:
-        state['radius'] = min(start_distance if gallery is not None else 6.0,
+        state['radius'] = min(start_distance,
                               max(2.90, state['radius'] + zoom * dt * 1.25))
     if (gallery is not None and not state['feature']
             and (state['yaw'],state['radius']) != (old_yaw,old_radius)):
