@@ -1,34 +1,32 @@
-# Fala w drewnie / Wave in Wood
+# Fala w drewnie i Tancerka / Wave in Wood and Dancer
 
-Scena kinetyczna do WorldViz Vizard 8, inspirowana rzeźbą *Tireless Dancer* (2023) Jakoba Grosse-Ophoffa (@ja.ko.mo). Drewniana figura w ramie wykonuje falę od barków do dłoni. Widać, jak obracają się koła i poruszają cięgna. To samodzielna interpretacja: własna geometria oraz animacja oparta na jednej fazie, a nie symulacja mechanizmu oryginału. Nie użyto zdjęć, modeli ani innych zasobów autora.
-
-## Co się zmieniło
-
-Głowa, barki, szyja i ramiona mają osobno wyrzeźbione profile, a dłonie wygięte palce i kciuk. Rysy twarzy, w tym nos, oczodoły i usta, są częścią jednej siatki, podobnie jak delikatne ślady obróbki. Mechanizm i fazy ruchu ramion zostały zachowane. Klawisz **F** przełącza między widokiem całości a zbliżeniem na twarz.
+Dwie rzeźby kinetyczne w galerii WorldViz. Po lewej **Fala w drewnie**: ruch przechodzi od barków przez łokcie aż do dłoni. Po prawej **Tancerka**: biodra przenoszą ciężar z nogi na nogę, barki odpowiadają przeciwnym skrętem, kolana lekko pracują, a stopy pozostają na podstawie. Oba mechanizmy napędowe są widoczne. Figury są proceduralne; rysunek drewna jest celowo delikatny.
 
 ## Uruchomienie
 
-Windows + WorldViz Vizard 8. Otwórz `main.py` w Vizardzie i naciśnij **F5**. Scena startuje na monitorze. Nie wymaga gogli ani dodatkowych bibliotek. Postać jest proceduralna; wbudowana galeria ładuje się z instalacji Vizard albo z lokalnej kopii.
+Windows + WorldViz Vizard 8. Otwórz `main.py` i naciśnij **F5**. Wersja na monitor.
 
 | Klawisz | Działanie |
 | --- | --- |
-| Spacja | Wstrzymaj lub wznów ruch rzeźby |
-| Lewo / prawo | Obejdź rzeźbę i obejrzyj cięgna z boku |
-| Góra / dół | Zbliż lub oddal kamerę |
+| Spacja | Zatrzymaj lub wznów obie rzeźby |
+| Lewo / prawo | Obejdź rzeźby w dostępnym zakresie |
+| Góra / dół | Zbliż lub oddal plan ogólny |
+| F | Detal twarzy pierwszej rzeźby / powrót |
+| G | Detal tancerki i pracy bioder / powrót |
 | 1 / 2 / 3 | Tempo 0,5× / 1× / 1,5× |
-| F | Zbliż się do twarzy / wróć do całości |
-| Home | Przywróć ustawienie kamery |
-| R | Zacznij od początku, przywróć kamerę i tempo |
+| Home / R | Wróć do planu ogólnego / zresetuj również ruch |
 | Esc | Wyjdź |
 
-### Model galerii
+## Galeria
 
-`gallery.osgb` nie jest dołączony do repozytorium. Skrypt szuka go najpierw pod ścieżkami względem `main.py`: `VizardEnvironments/worldviz_builtin/gallery.osgb`, we wspólnym katalogu `VizardEnvironments` w repozytorium, w katalogu środowisk przykładu `art_portal` oraz w `assets/gallery.osgb` lub obok skryptu. Następnie sprawdza bibliotekę zasobów i instalację Vizard. Zostaw pliki modelu i jego tekstury w oryginalnym układzie. Gdy nie uda się załadować modelu, skrypt wyświetli prostą salę zastępczą i napisze powód w konsoli. Domyślna pozycja cokołu w modelu WorldViz jest ustawiona przez `GALLERY_ANCHOR`.
+Skrypt nie dodaje ścian, podłogi ani drugiej sali. Wczytuje `gallery.osgb` ze ścieżek względem `main.py` (m.in. `assets/gallery.osgb` lub katalogi `VizardEnvironments`), a następnie z biblioteki i instalacji Vizard. Nie dołączamy modelu WorldViz do repo. Jeśli model nie jest dostępny, pojawią się same rzeźby na neutralnym tle.
 
-**Weryfikacja:** składnia Pythona i test logiki animacji z atrapami API Vizard, w tym długości segmentów, ciągłość pętli, pauza, tempo i reset, siatki rzeźby oraz trzy ścieżki ładowania galerii (lokalna, wbudowana i sala zastępcza). Renderowanie i sterowanie w środowisku Vizard na Windows wymagają testu na komputerze.
+Po wczytaniu modelu skrypt sprawdza kolejno okolice środka galerii, szukając równej podłogi i widoku na obie rzeźby bez drzwi czy ściany pomiędzy nimi a kamerą. Ogranicza też obrót kamery tam, gdzie model zasłania widok. Jeśli sprawdzenie modelu nie zwróci wolnego pola, skrypt informuje o tym w konsoli i używa domyślnego punktu demonstracyjnego.
 
-**Inspiracja:** [portfolio Jakoba Grosse-Ophoffa](https://www.jakobgrosseophoff.com/kinetic-sculptures/) · [opis i fotografie Tireless Dancer, s. 3](https://www.jakobgrosseophoff.com/wp-content/uploads/2025/05/Catalog-for-auction-by-Jakob-Grosse-Ophoff.pdf#page=3). Kod przykładu: GPL-3.0-only.
+**Testy:** sprawdzono składnię, siatki, ruch, sterowanie, ścieżki ładowania oraz przebieg wyboru widoku z zasłoniętą stroną w symulacji API Vizard. Właściwy render i ustawienie w modelu WorldViz wymagają sprawdzenia na Windows.
+
+**Inspiracja:** *Tireless Dancer* (2023), Jakob Grosse-Ophoff, [portfolio](https://www.jakobgrosseophoff.com/kinetic-sculptures/), [opis i fotografie, s. 3](https://www.jakobgrosseophoff.com/wp-content/uploads/2025/05/Catalog-for-auction-by-Jakob-Grosse-Ophoff.pdf#page=3). Tancerka jest osobną autorską figurą; nie użyto modeli ani zdjęć artysty. Kod przykładu: GPL-3.0-only.
 
 ## English summary
 
-Procedural kinetic sculpture with a slow ripple through articulated wooden arms and an exposed animated drive. Inspired by *Tireless Dancer* by Jakob Grosse-Ophoff; no original assets were used. Open `main.py` in Vizard 8 and press **F5**. Arrow keys orbit and zoom, Space pauses, 1–3 change speed, F toggles a face close-up, Home restores the view, R resets, Esc exits.
+Two procedural kinetic sculptures in the original WorldViz gallery. The figure on the left carries a wave through the arms; the dancer on the right shifts her hips as her shoulders counter-rotate and her feet remain planted. Open `main.py` and press **F5**. **F/G** select detail views; **Home** returns to the wide view.
