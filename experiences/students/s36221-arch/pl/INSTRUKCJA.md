@@ -22,9 +22,11 @@
 Autorzy zachowują prawa autorskie do własnego wkładu. Zobacz [zasady współpracy i autorstwa](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/blob/main/pl/ZASADY_WSPOLPRACY.md).
 
 ## Cel i mechanizm psychologiczny
-**Do ustalenia.** Autor przygotowuje własny mechanizm. Opiszę go tutaj razem z celem i źródłem psychologicznym, gdy zostanie wybrany (najpóźniej na zajęcia 3).
+Cel - przećwiczenie świadomego przejścia z pobudzenia do uspokojenia. Osoba widzi i czuje stres, emocje. 
+Pozwala im samemu opaść. 
 
-Obecnie wersja robocza to swobodna jazda: bez punktów, rywali, licznika i celu do osiągnięcia. Jedynym tekstem jest wyjaśnienie sterowania na początku i komunikat na końcu.
+Mechanizm - Najpierw przez minutę osoba prowadzi samochód w dynamicznej jeździe, dużo świateł neonów i szybka muzyka.
+Potem auto przechodzi w tryb self-drive, świat zwalnia i przechodzi w wolniejszy spokojniejszy tryb. Przez 3 minuty wykonuje ćwiczenia oddechowe. 
 
 ## Źródła naukowe
 - Keshavarz, B., Riecke, B. E., Hettinger, L. J., Campos, J. L. (2015). Vection and visually induced motion sickness: how are they related? *Frontiers in Psychology, 6*, 472. Złudzenie ruchu i komfort.
