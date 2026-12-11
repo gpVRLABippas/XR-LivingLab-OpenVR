@@ -56,11 +56,11 @@ Sztuka jest tu głównym nośnikiem ćwiczenia, a nie dekoracją:
 ProjektVR-terapia/
 ├── main.py              # skrypt Vizarda
 ├── README.md            # ta dokumentacja
-├── video/sfera360.mp4   # wideo 1280x720, H.264, bez dźwięku (~84 MB)
-└── audio/muzyka.ogg     # muzyka, OGG Vorbis (~8 MB)
+├── video/sfera360.wmv   # wideo 1280x720, WMV, bez dźwięku (~84 MB)
+└── audio/muzyka.wav     # muzyka, WAV 48 kHz / 16 bit (~75 MB)
 ```
 
-Oryginały (WAV 48 kHz/24 bit i wideo w pełnej jakości) przekraczają limit 100 MB GitHuba, dlatego są w `.gitignore` i zostają lokalnie. Wszystkie ścieżki w kodzie są względne.
+Formaty WMV i WAV wybrane, bo Vizard na Windowsie odtwarza je bez dodatkowych kodeków (MP4 i OGG nie działały). Oryginały (WAV 48 kHz/24 bit i wideo w pełnej jakości) przekraczają limit 100 MB GitHuba, dlatego są w `.gitignore` i zostają lokalnie. Wszystkie ścieżki w kodzie są względne.
 
 ## 7. Uruchomienie i sterowanie
 

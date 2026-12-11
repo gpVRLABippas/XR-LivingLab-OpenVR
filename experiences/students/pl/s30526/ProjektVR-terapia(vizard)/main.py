@@ -75,10 +75,10 @@ screen.disable(viz.CULL_FACE)
 screen.disable(viz.INTERSECTION)
 
 # ================= WIDEO + MUZYKA =================
-video = viz.addVideo('video/sfera360.mp4')
+video = viz.addVideo('video/sfera360.wmv')
 screen.texture(video)
 
-music = viz.addAudio('audio/muzyka.ogg')
+music = viz.addAudio('audio/muzyka.wav')
 music.volume(0.0)
 
 # status: 'idle' (przed startem), 'playing', 'paused', 'finished', 'exiting'
