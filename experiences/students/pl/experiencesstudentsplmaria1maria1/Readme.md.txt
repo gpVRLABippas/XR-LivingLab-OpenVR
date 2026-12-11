@@ -1,4 +1,4 @@
- Art of Letting Go – Ogród myśli
+Garden of Thoughts – Ogród myśli
 
  1. Opis projektu
 
