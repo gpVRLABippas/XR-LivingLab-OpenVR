@@ -1,51 +1,29 @@
 # -*- coding: utf-8 -*-
-"""Liście na strumieniu — alfa 0.1 / WorldViz Vizard 8 / Windows.
-
-Uruchom F5 w Vizardzie. Nie wymaga modeli, tekstur ani bibliotek zewnętrznych.
-ENTER: start sesji; SPACJA: liść; P: pauza; R: nowa sesja;
-H: napisy; strzałki: rozglądanie; HOME: przywróć widok; ESC: wyjście.
-
-Desktop or OpenXR PC VR selected at launch / Wybór Desktop lub OpenXR przy starcie.
-Quest 3: Link/Air Link. A starts, trigger releases, B pauses; keyboard R/ESC.
-Quest 3: A start, spust wypuszcza liść, B pauza; klawiatura R/ESC.
-No external Vizconnect file / Bez zewnętrznego pliku Vizconnect.
-Hardware tests pending / Testy sprzętowe oczekują.
-Napisy są obiektami świata 3D, a nie przechwyceniem ekranu jednego oka.
-
-Alfa ma oprawę proceduralną, bez nagrania głosu i bez dźwięku.
-Nie zapisuje treści myśli ani danych użytkownika. To prototyp ćwiczenia,
-nie zwalidowany program profilaktyki nawrotów.
-
-Sprawdzone źródła API:
-https://docs.worldviz.com/vizard/latest/commands/viz/startLayer.htm
-https://docs.worldviz.com/vizard/latest/commands/viz/vertex.htm
-https://docs.worldviz.com/vizard/latest/commands/viz/addText3D.htm
-https://docs.worldviz.com/vizard/latest/commands/vizact/onupdate.htm
-https://docs.worldviz.com/vizard/latest/vizconnect_tutorial_inputs_navigators.htm
+"""XR Living Lab - Wystawa na leśnej polanie (Blisko-daleko / MBCT).
+Autor: Mateusz Małolepszy (s35705)
+Rok: 2026
+Licencja kodu: GPL-3.0
+Na podstawie minimalnego szablonu XR Living Lab IP PAN (WorldViz Vizard 8.3.1).
+Bez zewnętrznych zasobów (geometria proceduralna). BIOPAC: domyślnie OFF.
 """
 import math
 import random
+import time
+from collections import deque
+
 import viz
 import vizact
 import vizinput
-
-# PARAMETRY: metry, sekundy. Zmiana seed odtwarza inny układ otoczenia.
-# Shared startup pattern / Wspolny schemat uruchomienia (WorldViz Vizard 8.3.1).
-SEED = 2418
-SESSION_SECONDS = 300.0
-FLOW_SPEED = 0.36                  # m/s, prędkość oddalania się liści
-AMBIENT_LEAVES = 16
-MAX_USER_LEAVES = 14              # pula, bez tworzenia obiektów co klatkę
-RELEASE_COOLDOWN = 1.5
-STREAM_WIDTH = 3.8
-STREAM_LENGTH = 34.0
-EYE_HEIGHT = 1.55
+import vizshape
 
 
 def start_display():
-    choice = vizinput.choose('Display mode / Tryb wyswietlania',
-                             ['Desktop / Monitor', 'VR / Gogle (OpenXR)'])
+    choice = vizinput.choose(
+        'Display mode / Tryb wyswietlania',
+        ['Desktop / Monitor', 'VR / Gogle (OpenXR)']
+    )
     viz.setMultiSample(4)
+    viz.setOption('viz.default_key.quit', 0)
     viz.go()
     hmd = None
     if choice == 1:
@@ -78,14 +56,13 @@ def start_display():
                     pass
             print('VR failed; desktop fallback / Blad VR; tryb desktop:', exc)
     viz.mouse.setOverride(viz.ON)
-    viz.MainView.setPosition([0, EYE_HEIGHT, 0])
+    viz.MainView.setPosition([0, 1.55, 0])
     print('Desktop / Monitor')
     return ('DESKTOP', None, None, None, None)
 
 
 class ControllerButtons:
     # Rising edges only; ignore held buttons on focus regain.
-    # Tylko nowe nacisniecia; ignoruj przytrzymanie po odzyskaniu fokusu.
     def __init__(self, display, bindings):
         self.mode, self.xr, self.client, self.hmd, self.link = display
         self.bindings = bindings
@@ -103,8 +80,10 @@ class ControllerButtons:
             if right is None:
                 self.previous = None
                 return
-            current = [bool(right.getInputState(getattr(self.xr, name)))
-                       for name, callback in self.bindings]
+            current = [
+                bool(right.getInputState(getattr(self.xr, name)))
+                for name, callback in self.bindings
+            ]
         except Exception as exc:
             self.previous = None
             if not self.warned:
@@ -119,294 +98,337 @@ class ControllerButtons:
                     self.bindings[i][1]()
 
 
-class HardwareRig(object):
-    def __init__(self):
-        self.yaw, self.pitch = 0.0, 13.0
-        self.display = start_display()
-        self.mode = self.display[0]
-        self.home()
+# Configuration / Konfiguracja
+MARKER_MODE = 'OFF'      # 'OFF', 'TTL', 'NDT'
+TTL_PORT = None          # Verified LPT I/O address
+TTL_PULSE_SECONDS = 0.2
+TTL_GAP_SECONDS = 0.05
+SESSION_SECONDS = 300
+SEED = 35705
 
-    def home(self):
-        if self.mode == 'DESKTOP':
-            self.yaw, self.pitch = 0.0, 13.0
-            viz.MainView.setPosition([0, EYE_HEIGHT, 0])
-            viz.MainView.setEuler([self.yaw, self.pitch, 0])
-
-    def update(self, dt):
-        if self.mode != 'DESKTOP':
-            return
-        self.yaw += 32 * dt * (int(viz.key.isDown(viz.KEY_RIGHT)) -
-                               int(viz.key.isDown(viz.KEY_LEFT)))
-        self.pitch += 25 * dt * (int(viz.key.isDown(viz.KEY_DOWN)) -
-                                 int(viz.key.isDown(viz.KEY_UP)))
-        self.yaw = max(-75, min(75, self.yaw))
-        self.pitch = max(-25, min(65, self.pitch))
-        viz.MainView.setEuler([self.yaw, self.pitch, 0])
+display = start_display()
+mode = display[0]
+yaw = pitch = 0.0
 
 
-def mesh(triangles, color):
-    viz.startLayer(viz.TRIANGLES)
-    for tri in triangles:
-        for point in tri:
-            viz.vertex(point)
-    node = viz.endLayer()
-    node.color(color)
-    node.disable(viz.LIGHTING)
-    node.disable(viz.CULL_FACE)
-    return node
+def look():
+    global yaw, pitch
+    if mode != 'DESKTOP':
+        return
+    dt = min(viz.getFrameElapsed(), 0.1)
+    yaw += 55 * dt * (int(viz.key.isDown(viz.KEY_RIGHT)) - int(viz.key.isDown(viz.KEY_LEFT)))
+    pitch += 40 * dt * (int(viz.key.isDown(viz.KEY_DOWN)) - int(viz.key.isDown(viz.KEY_UP)))
+    pitch = max(-80, min(80, pitch))
+    viz.MainView.setEuler([yaw, pitch, 0])
 
 
-def quad(a, b, c, d, color):
-    return mesh([(a, b, c), (a, c, d)], color)
+def home():
+    global yaw, pitch
+    if mode == 'DESKTOP':
+        yaw = pitch = 0.0
+        viz.MainView.setPosition([0, 1.55, 0])
+        viz.MainView.setEuler([0, 0, 0])
 
 
-def box(position, size, color):
-    x, y, z = [s * .5 for s in size]
-    p = [(-x, -y, -z), (x, -y, -z), (x, y, -z), (-x, y, -z),
-         (-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)]
-    faces = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1),
-             (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2)]
-    triangles = []
-    for a, b, c, d in faces:
-        triangles.extend([(p[a], p[b], p[c]), (p[a], p[c], p[d])])
-    node = mesh(triangles, color)
-    node.setPosition(position)
-    return node
+# ----- YOUR SCENE / TWOJA SCENA -----
+# Wystawa na leśnej polanie - 3 plany głębi (blisko, średnio, daleko)
+viz.clearcolor(0.68, 0.78, 0.84)
+
+# Podłoże polany
+ground = vizshape.addBox(size=[80, 0.2, 80])
+ground.setPosition([0, -0.1, 20])
+ground.color([0.30, 0.42, 0.28])
+
+# Ścieżka / oś prowadząca wzrok przez trzy plany
+path = vizshape.addBox(size=[2.6, 0.04, 34])
+path.setPosition([0, 0.01, 15])
+path.color([0.55, 0.49, 0.40])
 
 
-def crown(position, radius, height, color):
-    triangles = []
-    for i in range(9):
-        a, b = i * math.tau / 9, (i + 1) * math.tau / 9
-        triangles.append(((radius * math.cos(a), 0, radius * math.sin(a)),
-                          (0, height, 0),
-                          (radius * math.cos(b), 0, radius * math.sin(b))))
-    node = mesh(triangles, color)
-    node.setPosition(position)
-    return node
+def add_tree(x, z, height=5.0):
+    trunk_h = height * 0.45
+    trunk = vizshape.addCylinder(height=trunk_h, radius=0.16, axis=vizshape.AXIS_Y)
+    trunk.setPosition([x, trunk_h * 0.5, z])
+    trunk.color([0.33, 0.25, 0.18])
+    for i in range(3):
+        cone = vizshape.addCone(
+            height=height * (0.42 - i * 0.06),
+            radius=height * (0.28 - i * 0.05),
+            axis=vizshape.AXIS_Y
+        )
+        cone.setPosition([x, trunk_h + i * (height * 0.18) + 0.6, z])
+        cone.color([0.16 + i * 0.03, 0.34 + i * 0.04, 0.22 + i * 0.02])
 
 
-def make_leaf(color):
-    # Dwie lekko nachylone połowy dają wyraźny grzbiet liścia.
-    outline = [(0, 0, -.20), (-.10, 0, -.09), (-.12, 0, .035),
-               (-.075, 0, .13), (0, 0, .23), (.075, 0, .13),
-               (.12, 0, .035), (.10, 0, -.09)]
-    triangles = [((0, .018, 0), outline[i], outline[(i + 1) % 8])
-                 for i in range(8)]
-    node = mesh(triangles, color)
-    vein = quad((-.004, .020, -.17), (.004, .020, -.17),
-                (.004, .020, .19), (-.004, .020, .19), (.36, .25, .10))
-    vein.setParent(node)
-    return node
+# Drzewa tworzące naturalną ramę polany (bez zasłaniania osi widoku)
+rng = random.Random(SEED)
+for side in (-1, 1):
+    for i in range(14):
+        tx = side * rng.uniform(4.2, 16.0)
+        tz = rng.uniform(2.0, 38.0)
+        add_tree(tx, tz, height=rng.uniform(4.5, 7.2))
+
+# --- Plan 1: BLISKO (detal faktury/koloru, ~2.8 m) ---
+near_plinth = vizshape.addBox(size=[0.7, 0.9, 0.7])
+near_plinth.setPosition([-1.15, 0.45, 2.8])
+near_plinth.color([0.82, 0.80, 0.75])
+
+near_art = vizshape.addTorus(radius=0.28, tubeRadius=0.07)
+near_art.setPosition([-1.15, 1.32, 2.8])
+near_art.setEuler([0, 90, 20])
+near_art.color([0.82, 0.46, 0.24])
+
+near_label = viz.addText3D('1. BLISKO\nDetal i kształt')
+near_label.alignment(viz.ALIGN_CENTER_CENTER)
+near_label.setPosition([-1.15, 0.72, 2.43])
+near_label.setScale([0.07, 0.07, 0.07])
+near_label.color([0.15, 0.18, 0.16])
+near_label.disable(viz.LIGHTING)
+
+# --- Plan 2: ŚREDNIO (rzeźba w przestrzeni, ~9 m) ---
+mid_plinth = vizshape.addBox(size=[1.4, 1.0, 1.4])
+mid_plinth.setPosition([1.35, 0.5, 9.0])
+mid_plinth.color([0.80, 0.79, 0.76])
+
+mid_art_1 = vizshape.addBox(size=[0.95, 1.9, 0.22])
+mid_art_1.setPosition([1.35, 1.95, 9.0])
+mid_art_1.setEuler([22, 0, 0])
+mid_art_1.color([0.24, 0.48, 0.62])
+
+mid_art_2 = vizshape.addSphere(radius=0.38)
+mid_art_2.setPosition([1.05, 1.85, 8.75])
+mid_art_2.color([0.90, 0.78, 0.45])
+
+mid_label = viz.addText3D('2. ŚREDNIO\nForma w przestrzeni')
+mid_label.alignment(viz.ALIGN_CENTER_CENTER)
+mid_label.setPosition([1.35, 0.75, 8.28])
+mid_label.setScale([0.10, 0.10, 0.10])
+mid_label.color([0.15, 0.18, 0.16])
+mid_label.disable(viz.LIGHTING)
+
+# --- Plan 3: DALEKO (monumentalna rama na tle lasu, ~22 m) ---
+far_base = vizshape.addBox(size=[6.2, 0.5, 1.0])
+far_base.setPosition([0, 0.25, 22.0])
+far_base.color([0.75, 0.74, 0.70])
+
+for side in (-1, 1):
+    pillar = vizshape.addBox(size=[0.45, 4.4, 0.45])
+    pillar.setPosition([side * 2.5, 2.7, 22.0])
+    pillar.color([0.88, 0.85, 0.79])
+
+top_beam = vizshape.addBox(size=[5.45, 0.45, 0.45])
+top_beam.setPosition([0, 4.85, 22.0])
+top_beam.color([0.88, 0.85, 0.79])
+
+far_sun = vizshape.addSphere(radius=0.85)
+far_sun.setPosition([0, 2.75, 22.0])
+far_sun.color([0.86, 0.62, 0.28])
+
+far_label = viz.addText3D('3. DALEKO\nCały horyzont')
+far_label.alignment(viz.ALIGN_CENTER_CENTER)
+far_label.setPosition([0, 0.30, 21.4])
+far_label.setScale([0.18, 0.18, 0.18])
+far_label.color([0.15, 0.18, 0.16])
+far_label.disable(viz.LIGHTING)
+
+# Krótka instrukcja 3D w polu widzenia (robocza wersja na zajęcia 1-2)
+info_text = viz.addText3D(
+    'Wystawa na leśnej polanie  |  Blisko – Średnio – Daleko\n'
+    'Strzałki / głowa: rozglądanie   ENTER/A: start   ESC: wyjście'
+)
+info_text.alignment(viz.ALIGN_CENTER_CENTER)
+info_text.setPosition([0, 2.35, 4.2])
+info_text.setScale([0.075, 0.075, 0.075])
+info_text.color([0.12, 0.17, 0.14])
+info_text.disable(viz.LIGHTING)
 
 
-class StreamScene(object):
-    def __init__(self):
-        rng = random.Random(SEED)
-        viz.clearcolor(.69, .80, .81)
-        box([0, -.31, 14], [90, .3, 90], (.29, .39, .29))
-        w = STREAM_WIDTH * .5
-        quad((-w, -.025, -2), (-w, -.025, STREAM_LENGTH),
-             (w, -.025, STREAM_LENGTH), (w, -.025, -2), (.24, .46, .49))
-        for side in [-1, 1]:
-            box([side * (w + .22), -.055, 15], [.44, .13, 34], (.46, .46, .32))
-        # Pomost do początku strumienia, poziom stóp y=0.
-        for i in range(12):
-            box([0, -.045, -1.5 + i * .23], [2.1, .09, .21],
-                (.42 + (i % 3) * .018, .33 + (i % 3) * .013, .23))
-        for side in [-1, 1]:
-            for i in range(15):
-                x = side * rng.uniform(3.3, 14)
-                z = rng.uniform(3, 34)
-                h = rng.uniform(3.4, 6.5)
-                box([x, h * .32, z], [.23, h * .64, .23], (.32, .29, .22))
-                for layer in range(3):
-                    crown([x, h * .32 + layer * h * .16, z],
-                          h * (.29 - layer * .055), h * .40,
-                          (.20 + layer * .03, .34 + layer * .045, .28 + layer * .015))
-        # Element artystyczny: kontemplacyjne ramy/portale nad nurtem strumienia.
-        for z_pos in [7.0, 15.0, 23.0]:
-            frame_color = (.72, .56, .68)
-            box([-1.35, 1.1, z_pos], [.12, 2.2, .12], frame_color)
-            box([1.35, 1.1, z_pos], [.12, 2.2, .12], frame_color)
-            box([0.0, 2.2, z_pos], [2.82, .12, .12], frame_color)
-
-        self.ripples = []
-        for i in range(42):
-            length = rng.uniform(.13, .5)
-            node = quad((-.012, 0, 0), (.012, 0, 0), (.012, 0, length),
-                        (-.012, 0, length), (.37, .58, .59))
-            self.ripples.append((node, rng.uniform(-w + .1, w - .1),
-                                 rng.uniform(1.2, STREAM_LENGTH), rng.uniform(0, 6)))
-        self.leaves = []
-        for i in range(AMBIENT_LEAVES + MAX_USER_LEAVES):
-            user = i >= AMBIENT_LEAVES
-            color = (.88, .65, .25) if user else rng.choice([
-                (.68, .48, .22), (.58, .61, .30), (.78, .55, .27)])
-            node = make_leaf(color)
-            node.setScale([1.25, 1.25, 1.25] if user else [.9, .9, .9])
-            item = dict(node=node, user=user, active=not user,
-                        x=rng.uniform(-1.2, 1.2), z=rng.uniform(2, 32),
-                        phase=rng.uniform(0, 6.28), speed=rng.uniform(.85, 1.15))
-            node.visible(not user)
-            self.leaves.append(item)
-        self.time = 0.0
-        self.update(0)
-
-    def release(self):
-        free = next((v for v in self.leaves if v['user'] and not v['active']), None)
-        if free is None:
-            return False
-        free.update(active=True, x=.10 * math.sin(self.time), z=2.05)
-        free['node'].visible(True)
-        self.update(0)
-        return True
-
-    def reset_user_leaves(self):
-        for v in self.leaves:
-            if v['user']:
-                v['active'] = False
-                v['node'].visible(False)
-
-    def update(self, dt):
-        self.time += dt
-        t = self.time
-        for node, x, z, phase in self.ripples:
-            node.setPosition([x + .025 * math.sin(t * .3 + phase), -.016,
-                              1.2 + (z - 1.2 + t * FLOW_SPEED * .8) % (STREAM_LENGTH - 1.2)])
-        for v in self.leaves:
-            if not v['active']:
-                continue
-            v['z'] += dt * FLOW_SPEED * v['speed']
-            if v['z'] > STREAM_LENGTH:
-                if v['user']:
-                    v['active'] = False
-                    v['node'].visible(False)
-                    continue
-                v['z'] = 1.3
-            p = v['phase']
-            drift = .12 * math.sin(.31 * t + p) + .045 * math.sin(.73 * t + 2 * p)
-            v['node'].setPosition([v['x'] + drift, .012 + .004 * math.sin(t + p), v['z']])
-            v['node'].setEuler([25 * math.sin(.21 * t + p),
-                               2 * math.sin(.8 * t + p), 3 * math.sin(.61 * t + p)])
+def animate_art():
+    t = viz.getFrameTime()
+    near_art.setEuler([t * 12.0, 90, 20])
+    far_sun.setPosition([0, 2.75 + 0.12 * math.sin(t * 0.6), 22.0])
 
 
-class Experience(object):
-    def __init__(self, scene):
-        self.scene = scene
-        self.running, self.paused = False, False
-        self.elapsed, self.last_release = 0.0, -100.0
-        self.feedback_until = -1.0
-        self.show_text = True
-        # Stała tablica świata: wspólna dla desktopu i przyszłego stereo.
-        self.board = box([0, 1.33, 4.15], [3.45, .90, .045], (.15, .23, .22))
-        self.text = viz.addText3D('')
-        self.text.alignment(viz.ALIGN_CENTER_CENTER)
-        self.text.setPosition([0, 1.38, 4.10])
-        self.text.setScale([.087, .087, .087])
-        self.text.color(.95, .94, .83)
-        self.text.disable(viz.LIGHTING)
-        self.hint = viz.addText3D('ENTER/A: start   SPACE/trigger: leaf / lisc\nP/B: pause / pauza   R: reset   ESC: exit / wyjscie')
-        self.hint.alignment(viz.ALIGN_CENTER_CENTER)
-        self.hint.setPosition([0, 1.01, 4.10])
-        self.hint.setScale([.048, .048, .048])
-        self.hint.color(.77, .83, .76)
-        self.hint.disable(viz.LIGHTING)
-        self.last_message = None
-        self.refresh()
+vizact.onupdate(0, animate_art)
+# ----------------------------------
 
-    def start(self):
-        if not self.running:
-            self.running, self.paused = True, False
-            self.elapsed, self.last_release = 0.0, -100.0
-            self.scene.reset_user_leaves()
-            self.refresh()
+# ----- BIOPAC FOOTER / STOPKA BIOPAC -----
+server = None
+ttl = None
+marker_failed = False
+ttl_queue = deque()
+ttl_state = 'IDLE'
+ttl_deadline = 0.0
 
-    def reset(self):
-        self.running, self.paused = False, False
-        self.elapsed = 0.0
-        self.feedback_until = -1.0
-        self.scene.reset_user_leaves()
-        self.refresh()
 
-    def release_leaf(self):
-        if not self.running or self.paused or self.elapsed >= SESSION_SECONDS:
-            return
-        if self.elapsed - self.last_release < RELEASE_COOLDOWN:
-            return
-        if self.scene.release():
-            self.last_release = self.elapsed
-            self.feedback_until = self.elapsed + 3
+def marker_error(exc):
+    global marker_failed, ttl_state
+    marker_failed = True
+    ttl_queue.clear()
+    ttl_state = 'IDLE'
+    print('MARKER ERROR / BLAD MARKERA:', MARKER_MODE, exc)
+    if ttl is not None:
+        try:
+            ttl.write(0, TTL_PORT)
+        except Exception as reset_error:
+            print('TTL ZERO FAILED / BLAD ZEROWANIA:', reset_error)
 
-    def pause(self):
-        if self.running and self.elapsed < SESSION_SECONDS:
-            self.paused = not self.paused
-            self.refresh()
 
-    def toggle_text(self):
-        self.show_text = not self.show_text
-        for node in [self.board, self.text, self.hint]:
-            node.visible(self.show_text)
+if MARKER_MODE not in ('OFF', 'TTL', 'NDT'):
+    raise ValueError('MARKER_MODE must be OFF, TTL or NDT')
 
-    def refresh(self):
-        f = self.elapsed / max(1, SESSION_SECONDS)
-        if not self.running:
-            message = 'Liście na strumieniu\nUsiądź wygodnie. To chwila na obserwację.\nNaciśnij ENTER lub A, gdy chcesz zacząć.'
-        elif self.paused:
-            message = 'Pauza\nMożesz przerwać w dowolnym momencie.\nP lub B — wróć do ćwiczenia.'
-        elif f >= 1:
-            message = 'Na dziś wystarczy.\nZauważ otoczenie i kontakt stóp z podłożem.\nCo zabierzesz z tej chwili do swojego dnia?'
-        elif self.elapsed < self.feedback_until:
-            message = 'Możesz powierzyć tę myśl liściowi.\nObserwuj przez chwilę, jak płynie.\nNie musisz sprawdzać, czy myśl zniknęła.'
-        elif f < .10:
-            message = 'Zauważ wodę, kolory i płynące liście.\nOddychaj tak, jak jest Ci wygodnie.\nNie musisz niczego zmieniać.'
-        elif f < .24:
-            message = 'Gdy zauważysz myśl, możesz wyobrazić ją na liściu.\nSPACJA lub spust wypuszcza liść na wodę.\nNie wpisuj myśli — wystarczy ją zauważyć.'
-        elif f < .46:
-            message = 'Pozwól liściowi płynąć we własnym tempie.\nJeśli myśl wraca, to w porządku.\nMożesz zauważyć ją jeszcze raz.'
-        elif f < .72:
-            message = 'Kiedy pochłonie Cię jakaś historia,\nłagodnie wróć do widoku strumienia.\nNie trzeba zatrzymywać myśli.'
-        elif f < .92:
-            message = 'Możesz wypuścić kolejny liść albo tylko patrzeć.\nNie ma właściwej liczby liści.\nSpokój nie jest warunkiem ukończenia.'
+try:
+    if MARKER_MODE == 'NDT':
+        import biopacndt
+        server = biopacndt.AcqNdtQuickConnect()
+        if server is None:
+            raise RuntimeError('No AcqKnowledge server / Brak serwera')
+    elif MARKER_MODE == 'TTL':
+        if type(TTL_PORT) is not int or TTL_PORT <= 0:
+            raise ValueError('Set verified TTL_PORT / Ustaw sprawdzony TTL_PORT')
+        if TTL_PULSE_SECONDS <= 0 or TTL_GAP_SECONDS <= 0:
+            raise ValueError('TTL times must be positive / Czasy TTL musza byc dodatnie')
+        import vizparallel
+        ttl = vizparallel
+        ttl.write(0, TTL_PORT)
+    print('MARKER MODE / TRYB:', MARKER_MODE, '(verify recording / sprawdz zapis)')
+except Exception as exc:
+    marker_error(exc)
+
+
+def ttl_tick():
+    global ttl_state, ttl_deadline
+    if MARKER_MODE != 'TTL' or marker_failed:
+        return
+    now = time.monotonic()
+    try:
+        if ttl_state == 'HIGH' and now >= ttl_deadline:
+            ttl.write(0, TTL_PORT)
+            ttl_state = 'GAP'
+            ttl_deadline = time.monotonic() + TTL_GAP_SECONDS
+        elif ttl_state == 'GAP' and now >= ttl_deadline:
+            ttl_state = 'IDLE'
+        if ttl_state == 'IDLE' and ttl_queue:
+            code, name = ttl_queue.popleft()
+            ttl.write(code, TTL_PORT)
+            sent = time.monotonic()
+            ttl_state = 'HIGH'
+            ttl_deadline = sent + TTL_PULSE_SECONDS
+            print('TTL WRITE / ZAPIS', sent, code, name)
+    except Exception as exc:
+        marker_error(exc)
+
+
+def marker(code, name):
+    if type(code) is not int or not 1 <= code <= 255:
+        raise ValueError('Marker code must be 1..255 / Kod musi byc 1..255')
+    print('MARKER REQUEST / ZADANIE', time.monotonic(), MARKER_MODE, code, name)
+    if MARKER_MODE == 'OFF':
+        return
+    if marker_failed:
+        print('NOT SENT / NIE WYSLANO:', code, name)
+        return
+    if MARKER_MODE == 'NDT':
+        try:
+            server.insertGlobalEvent('stimulus', str(code), name)
+        except Exception as exc:
+            marker_error(exc)
+    else:
+        ttl_queue.append((code, name))
+        if ttl_state == 'IDLE':
+            ttl_tick()
         else:
-            message = 'Za chwilę zakończymy.\nZauważ także dźwięki w swoim pokoju.\nMożesz wracać do zauważania myśli bez gogli.'
-        if message != self.last_message:
-            self.text.message(message)
-            self.last_message = message
-
-    def update(self, dt):
-        if not self.paused:
-            self.scene.update(dt)
-            if self.running:
-                self.elapsed = min(SESSION_SECONDS, self.elapsed + dt)
-        self.refresh()
+            print('TTL QUEUED / W KOLEJCE:', code, name)
 
 
-rig = HardwareRig()
-scene = StreamScene()
-experience = Experience(scene)
-buttons = ControllerButtons(rig.display, [
-    ('CONTROLLER_A_BUTTON', experience.start),
-    ('CONTROLLER_TRIGGER_BUTTON', experience.release_leaf),
-    ('CONTROLLER_B_BUTTON', experience.pause),
-])
+def marker_shutdown():
+    if MARKER_MODE == 'TTL' and ttl is not None:
+        if ttl_state == 'HIGH' or ttl_queue:
+            print('TTL interrupted / Przerwany impuls lub kolejka:', len(ttl_queue))
+        ttl_queue.clear()
+        try:
+            ttl.write(0, TTL_PORT)
+        except Exception as exc:
+            marker_error(exc)
 
-vizact.onkeydown(viz.KEY_RETURN, experience.start)
-vizact.onkeydown(' ', experience.release_leaf)
-vizact.onkeydown('p', experience.pause)
-vizact.onkeydown('r', experience.reset)
-vizact.onkeydown('h', experience.toggle_text)
-vizact.onkeydown(viz.KEY_HOME, rig.home)
+
+started = None
+
+
+def start():
+    global started
+    if not closing and started is None:
+        started = time.monotonic()
+        marker(1, 'START')
+
+
+def end():
+    global started
+    if started is not None:
+        started = None
+        marker(2, 'END')
+
+
+def abort():
+    global started
+    if started is not None:
+        started = None
+        marker(4, 'ABORT')
+
+
+def reset():
+    if closing:
+        return
+    abort()
+    home()
+    marker(5, 'RESET')
+
+
+def test_marker():
+    if not closing:
+        marker(3, 'TEST')
 
 
 def update():
-    # Ograniczenie dt zapobiega skokom po zatrzymaniu debuggera/okna.
-    dt = min(max(viz.getFrameElapsed(), 0.0), .1)
-    rig.update(dt)
+    ttl_tick()
+    if closing:
+        if marker_failed or (ttl_state == 'IDLE' and not ttl_queue):
+            viz.quit()
+        return
+    look()
     buttons.update()
-    experience.update(dt)
+    if started is not None and time.monotonic() - started >= SESSION_SECONDS:
+        end()
 
 
+buttons = ControllerButtons(display, [
+    ('CONTROLLER_A_BUTTON', start),
+    ('CONTROLLER_TRIGGER_BUTTON', test_marker),
+    ('CONTROLLER_B_BUTTON', end),
+])
+vizact.onkeydown(viz.KEY_RETURN, start)
+vizact.onkeydown(' ', test_marker)
+vizact.onkeydown('e', end)
+vizact.onkeydown('r', reset)
+vizact.onkeydown(viz.KEY_HOME, home)
+closing = False
+
+
+def request_exit():
+    global closing
+    if closing:
+        return
+    closing = True
+    abort()
+
+
+def on_exit():
+    if not closing:
+        abort()
+    marker_shutdown()
+
+
+vizact.onkeydown(viz.KEY_ESCAPE, request_exit)
+viz.callback(viz.EXIT_EVENT, on_exit)
 vizact.onupdate(0, update)
-print('Liście na strumieniu | alfa 0.1 | ' + rig.mode)
-print('ENTER start | SPACJA liść | P pauza | R reset | H napisy | HOME widok')
+print('ENTER/A: START | SPACE/trigger: TEST | E/B: END | R: RESET | HOME: view | ESC: exit')
