@@ -144,6 +144,8 @@ PAINTINGS = [                        # plik, X, Z - w kolejności oglądania
 ]
 
 
+COVER_SECONDS = 2.5                  # ZMIANA 5: ile sekund trwa zwijanie zasłony
+
 class HardwareRig(object):
     def __init__(self):
         self.yaw, self.pitch = 0.0, 16.0
@@ -255,7 +257,35 @@ def painting(filename, x, z):
     yaw = math.degrees(math.atan2(POLANA_X - x, POLANA_Z - z))
     group.setEuler([yaw, 0, 0])                  # obraz patrzy na środek polany
     return group
-    
+
+class Cover(object):
+    # ZMIANA 5: zasłona na obraz, która zwija się do góry jak roleta.
+    def __init__(self, painting_group):
+        rod = box([0, PAINTING_H/2+.06, .05], [PAINTING_W+.2, .05, .05], (.25,.17,.10))
+        rod.setParent(painting_group)            # drążek nad obrazem (nie zmienia się)
+        self.hinge = viz.addGroup()              # "zawias" na górnej krawędzi obrazu
+        self.hinge.setParent(painting_group)
+        self.hinge.setPosition([0, PAINTING_H/2+.05, .03])
+        cloth = box([0, -(PAINTING_H+.1)/2, 0], [PAINTING_W+.1, PAINTING_H+.1, .02], (.82,.76,.64))
+        cloth.setParent(self.hinge)              # płótno zasłony wisi pod zawiasem
+        self.amount = 0.0                        # 0 = zasłonięty, 1 = odsłonięty
+        self.target = 0.0                        # do jakiego stanu zmierzamy
+
+    def open(self):
+        self.target = 1.0
+
+    def close(self):
+        self.target = 0.0
+
+    def update(self, dt):
+        step = dt / COVER_SECONDS                # ile przybliżyć się w tej klatce
+        if self.amount < self.target:
+            self.amount = min(self.target, self.amount + step)
+        elif self.amount > self.target:
+            self.amount = max(self.target, self.amount - step)
+        smooth = self.amount * self.amount * (3 - 2*self.amount)   # łagodny start i koniec
+        self.hinge.setScale([1, max(.001, 1 - smooth), 1])
+
 def make_leaf(color):
     # Dwie lekko nachylone połowy dają wyraźny grzbiet liścia.
     outline = [(0,0,-.20),(-.10,0,-.09),(-.12,0,.035),
@@ -453,6 +483,7 @@ class Experience(object):
 rig = HardwareRig()
 scene = StreamScene()
 paintings = [painting(f, x, z) for f, x, z in PAINTINGS]   # ZMIANA 4
+covers = [Cover(p) for p in paintings]                       # ZMIANA 5
 experience = Experience(scene)
 buttons = ControllerButtons(rig.display, [
     ('CONTROLLER_A_BUTTON', experience.start),
@@ -468,12 +499,23 @@ vizact.onkeydown('h', experience.toggle_text)
 vizact.onkeydown(viz.KEY_HOME, rig.home)
 
 
+
+def toggle_cover(i):
+    # ZMIANA 5 - TYMCZASOWE do testu: klawisze 1, 2, 3 odsłaniają/zasłaniają obrazy.
+    covers[i].target = 1.0 - covers[i].target
+
+for i in range(len(covers)):
+    vizact.onkeydown(str(i+1), toggle_cover, i)
+
+
 def update():
     # Ograniczenie dt zapobiega skokom po zatrzymaniu debuggera/okna.
     dt = min(max(viz.getFrameElapsed(),0.0),.1)
     rig.update(dt)
     buttons.update()
     experience.update(dt)
+    for cover in covers:                         # ZMIANA 5: animacja zasłon
+        cover.update(dt)
 
 
 vizact.onupdate(0,update)
