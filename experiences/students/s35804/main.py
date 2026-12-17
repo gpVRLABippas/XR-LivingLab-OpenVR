@@ -33,6 +33,7 @@ import os
 import random
 import viz
 import vizact
+import vizshape                   # ZMIANA 4: gotowe kształty, m.in. prostokąt na obraz
 
 # PARAMETRY: metry, sekundy. Zmiana seed odtwarza inny układ otoczenia.
 # Shared startup pattern / Wspolny schemat uruchomienia (WorldViz Vizard 8.3.1).
@@ -132,6 +133,16 @@ START_X, START_Z = -5.5, 0.0      # ZMIANA 2c: start na lewym brzegu, przy strum
 MIN_X, MAX_X = -13.0, -2.8        # ZMIANA 2c: granice chodzenia lewo-prawo
 MIN_Z, MAX_Z = -1.0, 30.0         # ZMIANA 2c: granice chodzenia tył-przód
 
+# ZMIANA 4: wystawa - trzy obrazy na brzegu polany
+ART_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art')
+PAINTING_W, PAINTING_H = 1.6, 1.2    # rozmiar obrazu w metrach (proporcje 4:3)
+PAINTING_Y = 1.5                     # wysokość środka obrazu (oczy są na 1.55)
+PAINTINGS = [                        # plik, X, Z - w kolejności oglądania
+    ('obraz1_swit_nad_jeziorem.jpg', -4.4, 12.7),
+    ('obraz2_lesna_sciezka.jpg',     -8.5, 16.2),
+    ('obraz3_laka.jpg',             -12.6, 12.7),
+]
+
 
 class HardwareRig(object):
     def __init__(self):
@@ -225,6 +236,25 @@ def disc(position, radius, color, segments=24):
     node.setPosition(position)
     return node
     
+def painting(filename, x, z):
+    # ZMIANA 4: jeden obraz w drewnianej ramie na dwóch słupkach.
+    group = viz.addGroup()                       # "pudełko" na wszystkie części obrazu
+    path = os.path.join(ART_DIR, filename)
+    if not os.path.exists(path):
+        print('BRAK PLIKU OBRAZU:', path)
+    canvas = vizshape.addQuad(size=[PAINTING_W, PAINTING_H])
+    canvas.texture(viz.addTexture(path))         # nakładamy obraz na prostokąt
+    canvas.disable(viz.LIGHTING)                 # kolory obrazu bez cieniowania
+    canvas.setParent(group)
+    frame = box([0, 0, -.04], [PAINTING_W+.16, PAINTING_H+.16, .06], (.36,.25,.16))
+    frame.setParent(group)                       # rama tuż za obrazem
+    for post_x in (-.6, .6):                     # dwa słupki do ziemi
+        post = box([post_x, -1.17, -.08], [.07, .98, .07], (.30,.21,.13))
+        post.setParent(group)
+    group.setPosition([x, PAINTING_Y, z])
+    yaw = math.degrees(math.atan2(POLANA_X - x, POLANA_Z - z))
+    group.setEuler([yaw, 0, 0])                  # obraz patrzy na środek polany
+    return group
     
 def make_leaf(color):
     # Dwie lekko nachylone połowy dają wyraźny grzbiet liścia.
@@ -422,6 +452,7 @@ class Experience(object):
 
 rig = HardwareRig()
 scene = StreamScene()
+paintings = [painting(f, x, z) for f, x, z in PAINTINGS]   # ZMIANA 4
 experience = Experience(scene)
 buttons = ControllerButtons(rig.display, [
     ('CONTROLLER_A_BUTTON', experience.start),
