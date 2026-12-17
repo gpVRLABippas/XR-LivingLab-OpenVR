@@ -145,6 +145,7 @@ PAINTINGS = [                        # plik, X, Z - w kolejności oglądania
 
 
 COVER_SECONDS = 2.5                  # ZMIANA 5: ile sekund trwa zwijanie zasłony
+VIEW_DISTANCE = 2.3                  # ZMIANA 6: z jakiej odległości oglądamy obraz (metry)
 
 class HardwareRig(object):
     def __init__(self):
@@ -285,6 +286,41 @@ class Cover(object):
             self.amount = max(self.target, self.amount - step)
         smooth = self.amount * self.amount * (3 - 2*self.amount)   # łagodny start i koniec
         self.hinge.setScale([1, max(.001, 1 - smooth), 1])
+
+def view_spot(i):
+    # ZMIANA 6: punkt na ziemi przed obrazem nr i, z którego dobrze go widać.
+    _, x, z = PAINTINGS[i]
+    dx, dz = POLANA_X - x, POLANA_Z - z          # kierunek od obrazu do środka polany
+    length = math.hypot(dx, dz)
+    return x + dx/length*VIEW_DISTANCE, z + dz/length*VIEW_DISTANCE
+
+
+class Guide(object):
+    # ZMIANA 6: złota strzałka nad obrazem i jasny krąg na ziemi - "tu podejdź".
+    def __init__(self):
+        self.arrow = crown([0,0,0], .18, -.38, (1.0,.80,.30))   # stożek czubkiem w dół
+        self.spot = disc([0,-.14,0], .55, (.95,.86,.52))
+        self.base_y = PAINTING_Y + PAINTING_H/2 + .75             # wysokość nad obrazem
+        self.arrow_x, self.arrow_z = 0.0, 0.0
+        self.time = 0.0
+        self.hide()
+
+    def show(self, i):
+        _, self.arrow_x, self.arrow_z = PAINTINGS[i]
+        spot_x, spot_z = view_spot(i)
+        self.spot.setPosition([spot_x, -.14, spot_z])
+        self.arrow.visible(viz.ON)
+        self.spot.visible(viz.ON)
+
+    def hide(self):
+        self.arrow.visible(viz.OFF)
+        self.spot.visible(viz.OFF)
+
+    def update(self, dt):
+        self.time += dt
+        wave = math.sin(self.time * 2.0)             # fala: od -1 do 1 i z powrotem
+        self.arrow.setPosition([self.arrow_x, self.base_y + .08*wave, self.arrow_z])
+        self.spot.alpha(.55 + .3*wave)               # krąg delikatnie pulsuje
 
 def make_leaf(color):
     # Dwie lekko nachylone połowy dają wyraźny grzbiet liścia.
@@ -484,6 +520,7 @@ rig = HardwareRig()
 scene = StreamScene()
 paintings = [painting(f, x, z) for f, x, z in PAINTINGS]   # ZMIANA 4
 covers = [Cover(p) for p in paintings]                       # ZMIANA 5
+guide = Guide()                                              # ZMIANA 6
 experience = Experience(scene)
 buttons = ControllerButtons(rig.display, [
     ('CONTROLLER_A_BUTTON', experience.start),
@@ -507,6 +544,19 @@ def toggle_cover(i):
 for i in range(len(covers)):
     vizact.onkeydown(str(i+1), toggle_cover, i)
 
+guide_index = -1
+
+def cycle_guide():
+    # ZMIANA 6 - TYMCZASOWE do testu: G przestawia strzałkę na kolejny obraz.
+    global guide_index
+    guide_index += 1
+    if guide_index >= len(PAINTINGS):
+        guide_index = -1
+        guide.hide()
+    else:
+        guide.show(guide_index)
+
+vizact.onkeydown('g', cycle_guide)
 
 def update():
     # Ograniczenie dt zapobiega skokom po zatrzymaniu debuggera/okna.
@@ -516,6 +566,7 @@ def update():
     experience.update(dt)
     for cover in covers:                         # ZMIANA 5: animacja zasłon
         cover.update(dt)
+    guide.update(dt)                             # ZMIANA 6: ruch strzałki
 
 
 vizact.onupdate(0,update)
