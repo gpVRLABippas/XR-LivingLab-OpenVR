@@ -64,10 +64,12 @@ Formaty WMV i WAV wybrane, bo Vizard na Windowsie odtwarza je bez dodatkowych ko
 
 ## 7. Uruchomienie i sterowanie
 
-1. Otwórz `main.py` w Vizardzie i uruchom z tego folderu. Jeśli działa SteamVR z goglami, skrypt sam je wykryje (moduł `openvr`); w przeciwnym razie uruchomi się w trybie monitora.
+1. Otwórz `main.py` w Vizardzie i uruchom z tego folderu (F5). W oknie startowym wybierz **Desktop / Monitor** albo **VR / Gogle (OpenXR)**. Gogle Quest podłącz przez Link / Air Link. Jeśli VR się nie uruchomi, program przejdzie w tryb monitora.
 2. Przed sesją pojawia się panel z instrukcją. **Start sesji:** patrz ok. 1,5 s na przycisk *Rozpocznij* albo naciśnij Spację.
 
 **Menu za plecami:** odwróć się o 180°. Przyciski: **Start, Pauza, Restart, Exit**. Wybór wzrokiem: patrz na przycisk ok. 1,5 s (napełnia się pasek). Celownik pojawia się tylko przy patrzeniu do tyłu.
+
+**Kontroler (prawy, w goglach):** A = start/pauza, B = wyśrodkuj obraz.
 
 **Klawiatura:** Spacja = start/pauza, R = restart, C = wyśrodkuj obraz przed sobą, Esc = wyjście.
 
@@ -91,7 +93,7 @@ Wideo jest wyświetlane na zakrzywionym ekranie (90° × ok. 51°, promień 20 m
 
 ## 10. Stan projektu i dalsze kroki
 
-**Gotowe:** środowisko z wideo i muzyką, panel z instrukcją przed startem, menu za plecami (Start/Pauza/Restart/Exit), płynne wejście i wyjście dźwięku, obsługa gogli przez OpenVR (pełny obrót głowy), ekran odsunięty dalej (20 m, 90°).
+**Gotowe:** środowisko z wideo i muzyką, panel z instrukcją przed startem, menu za plecami (Start/Pauza/Restart/Exit), płynne wejście i wyjście dźwięku, obsługa gogli przez OpenXR z wyborem trybu przy starcie (pełny obrót głowy, kontroler A/B), ekran odsunięty dalej (20 m, 90°).
 
 **Do zrobienia:**
 - test w goglach VR,
