@@ -8,10 +8,11 @@
 # session texts). Modified 2026-12: new night-meadow scene, thought orbs,
 # mist revealing a public-domain painting. Original copyright and GPL-3.0 notices of
 # XR Living Lab, IP PAN remain in force.
-"""Gwiaździsta noc za mgłą myśli – beta 0.3 (WorldViz Vizard 8.3.1).
+"""Gwiaździsta noc za mgłą myśli – beta 0.4 (WorldViz Vizard 8.3.1).
 
-Uczestnik stoi nocą na łące otoczonej lasem. Niebo przed nim to obraz
-„Gwiaździsta noc” Vincenta van Gogha (1889, domena publiczna), zasnuty mgłą.
+Uczestnik stoi nocą na skraju łąki na wzgórzu, otoczony lasem. Przed nim
+obraz „Gwiaździsta noc” Vincenta van Gogha (1889, domena publiczna) zasnuty
+mgłą: niebo obrazu nad horyzontem, namalowana wioska w dolinie poniżej.
 Zauważoną myśl „wyciąga z głowy” jako kulę światła i rzuca w niebo. Kula
 rozpływa się w mgle i znika, a rozwiany obłok odsłania fragment obrazu.
 Mechanizm: defuzja poznawcza (jak „Liście na strumieniu”) i przekierowanie
@@ -23,7 +24,7 @@ Sesja ok. 5 min w trzech etapach:
   3. Zakończenie (240–300 s): mgła rozwiewa się sama, detal obrazu jako
      kotwica uwagi, powrót do pokoju; potem swobodne oglądanie i wyjście.
 
-Obraz: assets/gwiazdzista_noc.jpg; własne obrazy: assets/wlasne/ (zob. INSTRUKCJA).
+Obraz: assets/gwiazdzista_noc.jpg (horyzont obrazu wtopiony w horyzont sceny).
 Dźwięki: assets/dzwieki/ (syntezowane, narzedzia/generuj_dzwieki.py).
 Lektor (opcjonalny): assets/lektor/<id>.wav, teksty w teksty.py.
 Nie zapisuje treści myśli ani danych uczestnika.
@@ -122,7 +123,6 @@ class ControllerButtons:
 import math
 import os
 import random
-import struct
 import time
 import vizshape
 
@@ -138,21 +138,33 @@ INTRO_SECONDS = 60.0    # Etap 1 – wprowadzenie (instrukcja + próbny rzut)
 CLOSING_SECONDS = 75.0  # Etap 3 – zakończenie (mgła rozwiewa się ok. 10 s, potem minuta uważności z obrazem)
 SEED = 1107             # Inny seed = inny układ łąki, lasu i gwiazd tła
 EYE_HEIGHT = 1.55
-# Obrazy. Domyślny: „Gwiaździsta noc”. Własne obrazy (.jpg/.png) wrzuć do
-# assets/wlasne/. Nazwa pliku kończąca się na _dzien (np. pole_dzien.jpg)
-# przełącza scenę na dzień, każda inna – na noc. Przy kilku obrazach program
-# na starcie pyta, który pokazać. Proporcje są odczytywane z pliku.
-PAINTINGS = [
-    dict(file='assets/gwiazdzista_noc.jpg', title='„Gwiaździsta noc”',
-         author='Vincent van Gogh', year='1889', time_of_day='noc', crop=0.012),
-]
-OWN_PAINTINGS_DIR = 'assets/wlasne'
-PAINTING_RADIUS = 45.0  # Odległość „nieba-obrazu” od uczestnika
-PAINTING_SPAN = 120.0   # Szerokość kątowa obrazu (stopnie) dla proporcji ok. 5:4
-# Wtopienie obrazu w teren (eksperymentalne): dolna krawędź schodzi pod
-# horyzont i przechodzi w kolor terenu zamiast wisieć w powietrzu.
-GROUND_BLEND = True
-PAINTING_BOTTOM = -1.5 if GROUND_BLEND else 3.0  # Dolna krawędź obrazu (m)
+# Obraz: „Gwiaździsta noc” (V. van Gogh, 1889, domena publiczna), 1879×1500 px.
+PAINTING_FILE = 'assets/gwiazdzista_noc.jpg'
+PAINTING_TITLE = '„Gwiaździsta noc” – Vincent van Gogh (1889)'
+PAINTING_ASPECT = 1879.0 / 1500.0
+PAINTING_CROP = 0.012   # przycięcie jasnej krawędzi skanu
+PAINTING_RADIUS = 45.0  # Odległość obrazu od uczestnika (łuk walca)
+PAINTING_SPAN = 120.0   # Szerokość kątowa obrazu (stopnie)
+# Wtopienie obrazu w teren:
+#   'DOLINA' – uczestnik stoi na skraju wzgórza; horyzont obrazu (linia
+#              namalowanych wzgórz) leży na horyzoncie sceny, a wioska w dolinie
+#              poniżej. Skraj łąki zasłania dolną krawędź obrazu.
+#   'PROSTE' – układ z bety 0.3: obraz od 1,5 m pod łąką w górę.
+#   'OFF'    – układ z alfy 0.2: obraz wisi od 3 m w górę.
+GROUND_BLEND = 'DOLINA'
+PAINTING_HORIZON = 0.36 # Wysokość linii wzgórz w obrazie (część wysokości, od dołu)
+HORIZON_ELEV = -2.0     # Kąt (stopnie), pod jakim uczestnik widzi horyzont obrazu
+BOTTOM_ELEV = -22.0     # ...dolną krawędź obrazu (schowaną za skrajem łąki)
+TOP_ELEV = 38.0         # ...górną krawędź obrazu
+BROW_DISTANCE = 4.3     # Skraj łąki przed uczestnikiem (m), dalej teren opada w dolinę.
+                        # Zasłania dół obrazu dla oczu na wysokości ok. 1,3–1,8 m.
+BROW_LIP = 0.15         # Lekkie wyniesienie skraju (m)
+VALLEY_SLOPE = 25.0     # Nachylenie stoku (stopnie); musi być większe niż najbardziej stromy widoczny promień
+VALLEY_DEPTH = 18.0     # Najniższy punkt doliny pod poziomem łąki (m), poniżej dolnej krawędzi obrazu
+if GROUND_BLEND not in ('DOLINA', 'PROSTE', 'OFF'):
+    GROUND_BLEND = 'DOLINA'
+VALLEY = GROUND_BLEND == 'DOLINA'
+PAINTING_BOTTOM = {'PROSTE': -1.5, 'OFF': 3.0}.get(GROUND_BLEND, 0.0)  # tylko PROSTE i OFF
 MIST_COLS, MIST_ROWS = 8, 4   # Siatka miejsc odsłanianych przez kolejne myśli
 USE_SHADER_MIST = True  # Miękka mgła w shaderze GLSL; False = prostsze obłoki z geometrii
 REVEAL_RADIUS = 0.15    # Promień odsłanianego miejsca (część wysokości obrazu); alfa: 0.21
@@ -179,102 +191,22 @@ SHOW_HAND = True        # Widoczna dłoń (VR: przy kontrolerze, monitor: prawy 
 HAND_VR_EULER = [0, 0, -90]
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Paleta sceny zależnie od pory dnia obrazu.
-PALETTES = {
-    'noc': dict(clear=(0.015, 0.025, 0.07), sky_low=(0.10, 0.12, 0.22), sky_high=(0.015, 0.025, 0.07),
-                ground_center=(0.05, 0.10, 0.07), ground_edge=(0.02, 0.04, 0.04),
-                grass_base=(0.04, 0.09, 0.06), grass_tip=(0.18, 0.30, 0.30),
-                trunk=(0.05, 0.04, 0.035), tree_dark=(0.02, 0.05, 0.05), tree_lit=(0.07, 0.12, 0.15),
-                mist_low=(0.03, 0.04, 0.11), mist_high=(0.13, 0.15, 0.27), horizon=(0.03, 0.05, 0.07),
-                hand=(0.55, 0.60, 0.75), orb=(0.95, 0.85, 0.55),
-                stars=True, fireflies=True, ambient='ambient_noc.wav'),
-    'dzien': dict(clear=(0.55, 0.70, 0.88), sky_low=(0.82, 0.87, 0.92), sky_high=(0.48, 0.64, 0.86),
-                  ground_center=(0.30, 0.45, 0.20), ground_edge=(0.22, 0.34, 0.17),
-                  grass_base=(0.20, 0.34, 0.12), grass_tip=(0.52, 0.68, 0.30),
-                  trunk=(0.25, 0.18, 0.12), tree_dark=(0.10, 0.22, 0.12), tree_lit=(0.22, 0.38, 0.20),
-                  mist_low=(0.76, 0.79, 0.84), mist_high=(0.95, 0.96, 0.97), horizon=(0.30, 0.40, 0.25),
-                  hand=(0.85, 0.72, 0.62), orb=(1.0, 0.96, 0.80),
-                  stars=False, fireflies=False, ambient='ambient_dzien.wav'),
-}
-
-
-# ----- WYBÓR OBRAZU / PAINTING CHOICE -----
-def image_size(path):
-    """(szerokość, wysokość) pliku PNG lub JPEG bez dodatkowych bibliotek."""
-    try:
-        with open(path, 'rb') as f:
-            data = f.read()
-    except Exception:
-        return None
-    if data[:8] == b'\x89PNG\r\n\x1a\n':
-        return struct.unpack('>II', data[16:24])
-    if data[:2] == b'\xff\xd8':
-        i = 2
-        while i < len(data) - 9:
-            if data[i] != 0xFF:
-                i += 1
-                continue
-            m = data[i + 1]
-            if m in (0xD8, 0x01, 0xFF) or 0xD0 <= m <= 0xD7:
-                i += 1 if m == 0xFF else 2
-                continue
-            length = struct.unpack('>H', data[i + 2:i + 4])[0]
-            if m in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
-                h, w = struct.unpack('>HH', data[i + 5:i + 9])
-                return (w, h)
-            i += 2 + length
-    return None
-
-
-def find_paintings():
-    found = [dict(p) for p in PAINTINGS if os.path.exists(os.path.join(PROJECT_DIR, p['file']))]
-    own = os.path.join(PROJECT_DIR, OWN_PAINTINGS_DIR)
-    if os.path.isdir(own):
-        for name in sorted(os.listdir(own)):
-            stem, ext = os.path.splitext(name)
-            if ext.lower() not in ('.jpg', '.jpeg', '.png'):
-                continue
-            tod = 'dzien' if stem.lower().endswith('_dzien') else 'noc'
-            for suffix in ('_dzien', '_noc'):
-                if stem.lower().endswith(suffix):
-                    stem = stem[:-len(suffix)]
-            found.append(dict(file=OWN_PAINTINGS_DIR + '/' + name, title='„%s”' % stem.replace('_', ' '),
-                              author='', year='', time_of_day=tod, crop=0.0))
-    for p in found:
-        size = image_size(os.path.join(PROJECT_DIR, p['file']))
-        p['aspect'] = float(size[0]) / size[1] if size and size[1] else 1.25
-    return found
-
-
-def choose_painting():
-    found = find_paintings()
-    if not found:
-        return dict(PAINTINGS[0], aspect=1.25)  # brak pliku: jednolite niebo
-    if len(found) == 1:
-        return found[0]
-    labels = ['%s (%s)' % (p['title'], 'dzień' if p['time_of_day'] == 'dzien' else 'noc') for p in found]
-    return found[vizinput.choose('Obraz / Painting', labels)]
-
-
-PAINTING = choose_painting()
-PAINTING_FILE = PAINTING['file']        # ścieżka względna do main.py
-# klucz opisu obrazu w teksty.CLOSING (nazwa pliku bez rozszerzenia)
-PAINTING_KEY = os.path.splitext(os.path.basename(PAINTING_FILE))[0]
-PAINTING_ASPECT = PAINTING['aspect']    # szer./wys. (Gwiaździsta noc: 1879×1500)
-PAINTING_CROP = PAINTING.get('crop', 0.0)  # przycięcie jasnej krawędzi skanu
-PAINTING_SPAN = PAINTING_SPAN * min(1.0, PAINTING_ASPECT / 1.25)  # obrazy pionowe są węższe
-PALETTE = PALETTES.get(PAINTING['time_of_day'], PALETTES['noc'])
+# Paleta nocnej sceny. Kolory terenu przy obrazie (valley, ridge, brow) są
+# przyciemnionymi średnimi kolorami wzgórz i doliny z obrazu (Pillow, jednorazowo:
+# wzgórza ok. (0.23, 0.36, 0.50), dolina z wioską ok. (0.18, 0.28, 0.35)),
+# żeby teren łąki przechodził w namalowany krajobraz.
+PALETTE = dict(clear=(0.015, 0.025, 0.07), sky_low=(0.10, 0.12, 0.22), sky_high=(0.015, 0.025, 0.07),
+               ground_center=(0.05, 0.10, 0.07), ground_edge=(0.02, 0.04, 0.04),
+               grass_base=(0.04, 0.09, 0.06), grass_tip=(0.18, 0.30, 0.30),
+               trunk=(0.05, 0.04, 0.035), tree_dark=(0.02, 0.05, 0.05), tree_lit=(0.07, 0.12, 0.15),
+               mist_low=(0.03, 0.04, 0.11), mist_high=(0.13, 0.15, 0.27), horizon=(0.03, 0.05, 0.07),
+               brow=(0.05, 0.10, 0.10), valley=(0.06, 0.10, 0.13), ridge=(0.09, 0.14, 0.21),
+               hand=(0.55, 0.60, 0.75), orb=(0.95, 0.85, 0.55), ambient='ambient_noc.wav')
 ORB_COLOR = PALETTE['orb']
 
 
 def painting_label():
-    p = PAINTING
-    label = p['title']
-    if p.get('author'):
-        label += ' – ' + p['author']
-    if p.get('year'):
-        label += ' (%s)' % p['year']
-    return label
+    return PAINTING_TITLE
 
 
 display = start_display()
@@ -335,19 +267,81 @@ def glow_sphere(radius, color, alpha):
     return node
 
 
+# ----- GEOMETRIA OBRAZU I TERENU / PAINTING AND TERRAIN GEOMETRY -----
+PAINTING_HEIGHT = math.radians(PAINTING_SPAN) * PAINTING_RADIUS / PAINTING_ASPECT  # PROSTE i OFF
+
+
+def smoothstep(e0, e1, x):
+    t = max(0.0, min(1.0, (x - e0) / float(e1 - e0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def painting_elev(v):
+    """DOLINA: kąt (stopnie, + w górę) od linii oczu do wysokości v obrazu
+    (0 = dół, 1 = góra). Horyzont obrazu leży na HORIZON_ELEV; część pod nim
+    jest lekko ściśnięta w pionie, żeby nie patrzeć głębiej niż BOTTOM_ELEV."""
+    h = PAINTING_HORIZON
+    if v >= h:
+        return HORIZON_ELEV + (TOP_ELEV - HORIZON_ELEV) * (v - h) / (1.0 - h)
+    return BOTTOM_ELEV + (HORIZON_ELEV - BOTTOM_ELEV) * v / h
+
+
+def painting_y(v, radius=PAINTING_RADIUS):
+    """Wysokość (m) punktu obrazu v w odległości radius. W trybie DOLINA punkt
+    leży na promieniu od oczu, więc bliższe obłoki mgły pokrywają się z obrazem."""
+    if VALLEY:
+        return EYE_HEIGHT + radius * math.tan(math.radians(painting_elev(v)))
+    return PAINTING_BOTTOM + PAINTING_HEIGHT * v
+
+
+def painting_rows():
+    """Wiersze siatki obrazu (v). W trybie DOLINA jeden wiersz leży dokładnie
+    na horyzoncie obrazu, gdzie zmienia się skala pionowa."""
+    if not VALLEY:
+        return [j / 16.0 for j in range(17)]
+    h = PAINTING_HORIZON
+    return [h * j / 10.0 for j in range(10)] + [h + (1.0 - h) * j / 16.0 for j in range(17)]
+
+
+def valley_weight(yaw_deg):
+    """1 w sektorze obrazu (tam łąka kończy się skrajem), 0 poza nim."""
+    if not VALLEY:
+        return 0.0
+    half = PAINTING_SPAN * 0.5
+    yaw = (yaw_deg + 180.0) % 360.0 - 180.0
+    return 1.0 - smoothstep(half - 2.0, half + 14.0, abs(yaw))
+
+
+def terrain_height(r, yaw_deg):
+    """Wysokość terenu (m) w odległości r od uczestnika w kierunku yaw.
+    W sektorze obrazu: łąka do skraju (lekko wyniesionego), za nim stok
+    w dolinę, a za obrazem teren wraca do poziomu łąki."""
+    w = valley_weight(yaw_deg)
+    if w <= 0.0:
+        return 0.0
+    if r <= BROW_DISTANCE:
+        y = BROW_LIP * smoothstep(BROW_DISTANCE - 1.5, BROW_DISTANCE, r)
+    else:
+        d = r - BROW_DISTANCE
+        y = BROW_LIP * (1.0 - smoothstep(0.0, 0.8, d))
+        y -= min(VALLEY_DEPTH, d * math.tan(math.radians(VALLEY_SLOPE)) * smoothstep(0.0, 1.2, d))
+        y *= 1.0 - smoothstep(PAINTING_RADIUS + 3.0, 60.0, r)
+    return w * y
+
+
 # ----- SCENA: NOCNA ŁĄKA / NIGHT MEADOW -----
 class NightMeadow(object):
     def __init__(self):
         viz.clearcolor(*PALETTE['clear'])
         self._sky_gradient()
-        if PALETTE['stars']:
-            self._background_stars()
+        self._background_stars()
+        if VALLEY:
+            self._ridge()
         self.painting = PaintedSky()
         self._ground_and_grass()
         self._forest()
         self.flies = []
-        if PALETTE['fireflies']:
-            self._fireflies()
+        self._fireflies()
         self.time = 0.0
 
     def _sky_gradient(self):
@@ -382,20 +376,44 @@ class NightMeadow(object):
         colored_layer(viz.POINTS, pts, 2)
 
     def _ground_and_grass(self):
-        tris = []
-        n = 64
+        # Łąka jako siatka biegunowa; w sektorze obrazu kończy się skrajem
+        # i opada stokiem w dolinę (terrain_height).
         center, edge = PALETTE['ground_center'], PALETTE['ground_edge']
+        rings = [0.0, 1.5, 3.0, 3.6, 4.1, 4.5, 4.9, 5.5, 6.5, 8.0, 10.0, 13.0, 17.0, 22.0,
+                 28.0, 35.0, 42.0, 46.0, 49.0, 52.0, 56.0, 60.0]
+        n = 96
+
+        def vert(r, a):
+            yaw = math.degrees(a)
+            y = terrain_height(r, yaw)
+            col = lerp(center, edge, min(1.0, r / 60.0))
+            if y > 0.02:
+                col = lerp(col, PALETTE['brow'], min(1.0, y / max(BROW_LIP, 1e-3)))
+            elif y < -0.02:
+                col = lerp(PALETTE['brow'], PALETTE['valley'], min(1.0, -y / 4.0))
+            return ((r * math.sin(a), y, r * math.cos(a)), col)
+
+        tris = []
         for i in range(n):
             a, b = i * math.tau / n, (i + 1) * math.tau / n
-            tris += [((0, 0, 0), center),
-                     ((60 * math.sin(a), 0, 60 * math.cos(a)), edge),
-                     ((60 * math.sin(b), 0, 60 * math.cos(b)), edge)]
+            for k in range(len(rings) - 1):
+                r0, r1 = rings[k], rings[k + 1]
+                p00, p01, p10, p11 = vert(r0, a), vert(r0, b), vert(r1, a), vert(r1, b)
+                tris += [p00, p10, p11, p00, p11, p01]
         colored_layer(viz.TRIANGLES, tris)
         # Źdźbła trawy: wąskie trójkąty z jaśniejszym, „księżycowym” czubkiem.
+        # Tylko na łące (nie na stoku za skrajem); gęściej wzdłuż skraju.
         blades = []
-        for i in range(2600):
-            r = 0.7 + 16 * math.sqrt(rng.random())
-            a = rng.uniform(0, math.tau)
+        for i in range(3000):
+            if i < 2600:
+                r = 0.7 + 16 * math.sqrt(rng.random())
+                a = rng.uniform(0, math.tau)
+            else:
+                r = rng.uniform(BROW_DISTANCE - 1.2, BROW_DISTANCE + 0.3)
+                a = math.radians(rng.uniform(-PAINTING_SPAN * 0.5, PAINTING_SPAN * 0.5))
+            base_y = terrain_height(r, math.degrees(a))
+            if base_y < -0.05:
+                continue
             x, z = r * math.sin(a), r * math.cos(a)
             h = rng.uniform(0.12, 0.42)
             w = rng.uniform(0.012, 0.025)
@@ -405,43 +423,87 @@ class NightMeadow(object):
             gb, gt = PALETTE['grass_base'], PALETTE['grass_tip']
             base = (gb[0], gb[1] + rng.uniform(0, .04), gb[2])
             tip = (gt[0], gt[1] + rng.uniform(0, .08), gt[2])
-            blades += [((x - dx, 0.0, z - dz), base), ((x + dx, 0.0, z + dz), base),
-                       ((x + lean, h, z + lean * .5), tip)]
+            blades += [((x - dx, base_y, z - dz), base), ((x + dx, base_y, z + dz), base),
+                       ((x + lean, base_y + h, z + lean * .5), tip)]
         colored_layer(viz.TRIANGLES, blades)
         # Kilka jaśniejszych kwiatów jako punkty koloru na łące.
         flowers = []
         for i in range(160):
             r = 1.2 + 13 * math.sqrt(rng.random())
             a = rng.uniform(0, math.tau)
+            base_y = terrain_height(r, math.degrees(a))
+            if base_y < -0.05:
+                continue
             col = rng.choice([(0.75, 0.75, 0.95), (0.95, 0.9, 0.7), (0.7, 0.85, 1.0)])
-            flowers.append(((r * math.sin(a), rng.uniform(.15, .35), r * math.cos(a)), col))
+            flowers.append(((r * math.sin(a), base_y + rng.uniform(.15, .35), r * math.cos(a)), col))
         colored_layer(viz.POINTS, flowers, 3)
+
+    def _tree(self, tris, x, z, h, base_y=0.0):
+        trunk = PALETTE['trunk']
+        w = 0.18
+        tris += [((x - w, base_y, z), trunk), ((x + w, base_y, z), trunk), ((x, base_y + h * .4, z), trunk)]
+        for layer in range(3):
+            base = base_y + h * (.22 + layer * .22)
+            rad = h * (.26 - layer * .06)
+            top = base + h * .38
+            td = PALETTE['tree_dark']
+            dark = (td[0] + layer * .006, td[1] + layer * .01, td[2] + layer * .012)
+            lit = PALETTE['tree_lit']
+            for k in range(8):
+                p, q = k * math.tau / 8, (k + 1) * math.tau / 8
+                tris += [((x + rad * math.cos(p), base, z + rad * math.sin(p)), dark),
+                         ((x + rad * math.cos(q), base, z + rad * math.sin(q)), dark),
+                         ((x, top, z), lit)]
 
     def _forest(self):
         # Pierścień lasu: sylwetki drzew iglastych otaczające polanę.
         tris = []
+        half = PAINTING_SPAN * 0.5
         for i in range(150):
             a = rng.uniform(0, math.tau)
             r = rng.uniform(17, 34)
             x, z = r * math.sin(a), r * math.cos(a)
             h = rng.uniform(5.5, 11.0)
-            if abs(math.degrees(math.atan2(x, z))) < PAINTING_SPAN * 0.5 + 5:
+            yaw = math.degrees(math.atan2(x, z))
+            if VALLEY:
+                if abs(yaw) < half + 16:
+                    continue  # przed obrazem dolina, bez drzew
+            elif abs(yaw) < half + 5:
                 h *= 0.45  # niższy las przed obrazem, by go nie zasłaniał
-            trunk = PALETTE['trunk']
-            w = 0.18
-            tris += [((x - w, 0, z), trunk), ((x + w, 0, z), trunk), ((x, h * .4, z), trunk)]
-            for layer in range(3):
-                base_y = h * (.22 + layer * .22)
-                rad = h * (.26 - layer * .06)
-                top = base_y + h * .38
-                td = PALETTE['tree_dark']
-                dark = (td[0] + layer * .006, td[1] + layer * .01, td[2] + layer * .012)
-                lit = PALETTE['tree_lit']
-                for k in range(8):
-                    p, q = k * math.tau / 8, (k + 1) * math.tau / 8
-                    tris += [((x + rad * math.cos(p), base_y, z + rad * math.sin(p)), dark),
-                             ((x + rad * math.cos(q), base_y, z + rad * math.sin(q)), dark),
-                             ((x, top, z), lit)]
+            self._tree(tris, x, z, h)
+        if VALLEY:
+            # „Kulisy”: wyższe drzewa po bokach obrazu zasłaniają jego boczne krawędzie.
+            for side in (-1, 1):
+                for i in range(9):
+                    yaw = side * rng.uniform(half + 2, half + 16)
+                    r = rng.uniform(14, 28)
+                    a = math.radians(yaw)
+                    x, z = r * math.sin(a), r * math.cos(a)
+                    base_y = terrain_height(r, yaw)
+                    self._tree(tris, x, z, rng.uniform(8.0, 12.0) - base_y * 0.5, base_y)
+        colored_layer(viz.TRIANGLES, tris)
+
+    def _ridge(self):
+        # Pasmo wzgórz na horyzoncie wokół sceny. Po prawej stronie obrazu
+        # wznosi się do wysokości namalowanych wzgórz (ok. +5°), więc krajobraz
+        # obrazu przechodzi w krajobraz sceny.
+        r, n = 88.0, 180
+        tris = []
+        half = PAINTING_SPAN * 0.5
+        prev = None
+        for i in range(n + 1):
+            yaw = -180.0 + 360.0 * i / n
+            elev = (1.1 + 0.5 * math.sin(math.radians(yaw * 3.0) + 1.3)
+                    + 0.35 * math.sin(math.radians(yaw * 7.0) + 0.4)
+                    + 4.0 * math.exp(-((yaw - (half + 2)) / 12.0) ** 2))
+            a = math.radians(yaw)
+            top = EYE_HEIGHT + r * math.tan(math.radians(elev))
+            cur = ((r * math.sin(a), -10.0, r * math.cos(a)), (r * math.sin(a), top, r * math.cos(a)))
+            if prev is not None:
+                lo, hi = PALETTE['valley'], PALETTE['ridge']
+                tris += [(prev[0], lo), (cur[0], lo), (cur[1], hi),
+                         (prev[0], lo), (cur[1], hi), (prev[1], hi)]
+            prev = cur
         colored_layer(viz.TRIANGLES, tris)
 
     def _fireflies(self):
@@ -484,7 +546,9 @@ uniform float clearAll;
 uniform float mistTime;
 uniform float revealRadius;
 uniform float crop;
-uniform float groundBlend;
+uniform float groundMode;
+uniform float horizonV;
+uniform vec3 groundColor;
 uniform vec3 skyColor;
 uniform vec3 mistLow;
 uniform vec3 mistHigh;
@@ -525,13 +589,24 @@ void main()
         clr = max(clr, hole(vec2(u, 0.625), R[j].z, uv, edge));
         clr = max(clr, hole(vec2(u, 0.875), R[j].w, uv, edge));
     }
-    // Odległość od krawędzi. Przy wtopieniu w teren dolna krawędź się nie liczy:
-    // obraz schodzi pod horyzont i przechodzi w kolor terenu, a nie w niebo.
+    // Odległość od krawędzi obrazu (b): przy krawędziach obraz blednie i miesza się z tłem.
     float side = min(min(uv.x, 1.0 - uv.x) * 1.25, 1.0 - uv.y);
-    float b = mix(min(side, uv.y), side, groundBlend);
-    art = mix(skyColor, art, smoothstep(0.0, 0.3, b));
-    float ground = groundBlend * (1.0 - smoothstep(0.0, 0.09, uv.y + (edge - 0.5) * 0.03));
-    art = mix(art, horizonColor, ground * 0.85);
+    float b;
+    if (groundMode > 1.5) {
+        // DOLINA: nad horyzontem obrazu krawędzie przechodzą w niebo, pod nim
+        // w kolor terenu (wzgórza, stok doliny). Dół obrazu chowa się za skrajem łąki.
+        b = min(side, uv.y * 6.0);
+        float above = smoothstep(horizonV - 0.06, horizonV + 0.06, uv.y + (edge - 0.5) * 0.04);
+        art = mix(mix(groundColor, skyColor, above), art, smoothstep(0.0, 0.3, b));
+    } else {
+        // PROSTE: dolna krawędź schodzi pod łąkę i przechodzi w kolor horyzontu.
+        // OFF: wszystkie krawędzie wtopione w niebo.
+        float gb = groundMode > 0.5 ? 1.0 : 0.0;
+        b = mix(min(side, uv.y), side, gb);
+        art = mix(skyColor, art, smoothstep(0.0, 0.3, b));
+        float ground = gb * (1.0 - smoothstep(0.0, 0.09, uv.y + (edge - 0.5) * 0.03));
+        art = mix(art, horizonColor, ground * 0.85);
+    }
     vec3 mist = mix(mistLow, mistHigh, m) + art * 0.04;
     float fade = smoothstep(0.0, 0.16 + 0.1 * edge, b) * (0.75 + 0.25 * m);
     float wob = fbm(q * 5.0 + 7.0);
@@ -548,9 +623,6 @@ class PaintedSky(object):
     def __init__(self):
         self.loaded = False
         path = os.path.join(PROJECT_DIR, PAINTING_FILE)
-        width = math.radians(PAINTING_SPAN) * PAINTING_RADIUS
-        self.height = width / PAINTING_ASPECT
-        self.top = PAINTING_BOTTOM + self.height
         tex = None
         if os.path.exists(path):
             try:
@@ -563,19 +635,17 @@ class PaintedSky(object):
             print('Zobacz pl/INSTRUKCJA.md, sekcja Zasoby / see en/README.md')
         self.use_shader = USE_SHADER_MIST and self.loaded
         self.uniforms = []
-        cols, rows = 48, 16
+        cols = 48
+        vs = painting_rows()
         viz.startLayer(viz.TRIANGLES)
         if not self.loaded:
             viz.vertexColor(*PALETTE['sky_low'])
         for i in range(cols):
-            for j in range(rows):
+            for j in range(len(vs) - 1):
                 quad = []
                 for di, dj in ((0, 0), (1, 0), (1, 1), (0, 1)):
-                    u, v = (i + di) / float(cols), (j + dj) / float(rows)
-                    yaw = math.radians(-PAINTING_SPAN * 0.5 + PAINTING_SPAN * u)
-                    quad.append(((PAINTING_RADIUS * math.sin(yaw),
-                                  PAINTING_BOTTOM + self.height * v,
-                                  PAINTING_RADIUS * math.cos(yaw)), (u, v)))
+                    u, v = (i + di) / float(cols), vs[j + dj]
+                    quad.append((self.point(u, v), (u, v)))
                 for k in (0, 1, 2, 0, 2, 3):
                     pos, uv = quad[k]
                     if self.use_shader:
@@ -600,7 +670,9 @@ class PaintedSky(object):
                 extra = [viz.addUniformInt('paintTex', 0),
                          viz.addUniformFloat('revealRadius', REVEAL_RADIUS),
                          viz.addUniformFloat('crop', PAINTING_CROP),
-                         viz.addUniformFloat('groundBlend', 1.0 if GROUND_BLEND else 0.0),
+                         viz.addUniformFloat('groundMode', {'OFF': 0.0, 'PROSTE': 1.0}.get(GROUND_BLEND, 2.0)),
+                         viz.addUniformFloat('horizonV', PAINTING_HORIZON),
+                         viz.addUniformFloat('groundColor', list(PALETTE['valley'])),
                          viz.addUniformFloat('skyColor', list(PALETTE['clear'])),
                          viz.addUniformFloat('mistLow', list(PALETTE['mist_low'])),
                          viz.addUniformFloat('mistHigh', list(PALETTE['mist_high'])),
@@ -624,7 +696,7 @@ class PaintedSky(object):
         """Punkt na obrazie: u, v w zakresie 0..1."""
         r = PAINTING_RADIUS if radius is None else radius
         yaw = math.radians(-PAINTING_SPAN * 0.5 + PAINTING_SPAN * u)
-        return [r * math.sin(yaw), PAINTING_BOTTOM + self.height * v, r * math.cos(yaw)]
+        return [r * math.sin(yaw), painting_y(v, r), r * math.cos(yaw)]
 
 
 # ----- MYŚLI-KULE I MGŁA / THOUGHT ORBS AND MIST -----
@@ -1342,8 +1414,7 @@ class Experience(object):
             key = self.feedback_key
             msg = teksty.STATES[key]
         else:
-            key, msg = teksty.stage_message(self.stage, self.elapsed - self.stage_start, self.trial_done,
-                                            PAINTING_KEY)
+            key, msg = teksty.stage_message(self.stage, self.elapsed - self.stage_start, self.trial_done)
         hint = teksty.HINTS['koniec' if self.done else 'czekanie' if not self.running
                             else 'pauza' if self.paused else 'trwa']
         if hint != self.last_hint:
@@ -1541,5 +1612,5 @@ def on_exit():
 vizact.onkeydown(viz.KEY_ESCAPE, request_exit)
 viz.callback(viz.EXIT_EVENT, on_exit)
 vizact.onupdate(0, update)
-print('Gwiazdzista noc za mgla mysli | beta 0.3 | ' + mode + ' | ' + PAINTING_FILE)
+print('Gwiazdzista noc za mgla mysli | beta 0.4 | ' + mode + ' | ' + PAINTING_FILE)
 print('ENTER start | SPACJA (trzymaj/pusc) mysl | P pauza | E zakoncz teraz | R od nowa | H napisy | T test | HOME widok | ESC wyjscie')
