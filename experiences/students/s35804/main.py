@@ -34,6 +34,8 @@ import random
 import viz
 import vizact
 import vizshape                   # ZMIANA 4: gotowe kształty, m.in. prostokąt na obraz
+import time                       # ZMIANA 11: dokładny czas dla znaczników
+from collections import deque     # ZMIANA 11: kolejka impulsów TTL
 
 # PARAMETRY: metry, sekundy. Zmiana seed odtwarza inny układ otoczenia.
 # Shared startup pattern / Wspolny schemat uruchomienia (WorldViz Vizard 8.3.1).
@@ -44,6 +46,7 @@ import vizinput
 def start_display():
     choice = vizinput.choose('Display mode / Tryb wyswietlania',
                              ['Desktop / Monitor', 'VR / Gogle (OpenXR)'])
+    viz.setOption('viz.default_key.quit', 0)   # ZMIANA 11: ESC obsługujemy sami (markery)
     viz.setMultiSample(4)
     viz.go()
     hmd = None
@@ -165,6 +168,13 @@ ARRIVE_RADIUS = 0.8                  # jak blisko środka kręgu trzeba stanąć
 TIME_SPEED = 1.0                     # ZMIANA 10: 1.0 = normalnie, 3.0 = 3x szybciej (do testów)
 PEEK_AMOUNT = 0.3                    # ZMIANA 10: jak mocno uchylić zasłonę przed podejściem (1.0 = całkiem)
 BOARD_X, BOARD_Z = START_X, 3.5      # tablica startowa: na brzegu, przed startem
+
+# ZMIANA 11: znaczniki BIOPAC (jak w template/main.py)
+MARKER_MODE = 'OFF'                  # 'OFF' (tylko konsola), 'TTL' lub 'NDT'
+TTL_PORT = None                      # sprawdzony adres portu LPT (tylko dla TTL)
+TTL_PULSE_SECONDS = 0.2              # szerokość impulsu TTL
+TTL_GAP_SECONDS = 0.05               # przerwa między impulsami TTL
+
 class HardwareRig(object):
     def __init__(self):
         self.yaw, self.pitch = 0.0, START_PITCH   # ZMIANA 7: było 16.0
@@ -568,7 +578,21 @@ class Experience(object):
 
     def start(self):
         if self.stage == 'INTRO':
+            marker(1, 'START')                  # ZMIANA 11
             self.go('ORIENT')
+
+    def active(self):
+        # ZMIANA 11: czy ćwiczenie właśnie trwa?
+        return self.stage in ('ORIENT', 'WALK', 'VIEW', 'END')
+
+    def restart(self):
+        # ZMIANA 11: klawisz R - przerwij (jeśli trwa) i przygotuj od nowa.
+        if self.paused:
+            self.pause()
+        if self.active():
+            marker(4, 'ABORT')
+        self.reset()
+        marker(5, 'RESET')
 
     def go(self, stage):
         # Przejście do nowego etapu i to, co ma się wtedy wydarzyć.
@@ -580,9 +604,12 @@ class Experience(object):
         elif stage == 'VIEW':
             guide.hide()
             covers[self.index].open()           # odsłaniamy obraz
+            marker(11 + self.index, 'OBRAZ_%d_START' % (self.index + 1))   # ZMIANA 11
         elif stage == 'END':
             for cover in covers:
                 cover.open()                    # na koniec cała wystawa
+        elif stage == 'DONE':
+            marker(2, 'END')                    # ZMIANA 11: pełny przebieg ukończony
         self.refresh()
 
     def pause(self):
@@ -595,6 +622,10 @@ class Experience(object):
                 else:
                     forest_sound.play()         # gra dalej od tego samego miejsca
             self.refresh()
+            if self.paused:
+                marker(6, 'PAUSE')              # ZMIANA 11
+            else:
+                marker(7, 'RESUME')
 
     def toggle_text(self):
         self.show_text = not self.show_text
@@ -654,6 +685,7 @@ class Experience(object):
                     self.go('VIEW')
             elif self.stage == 'VIEW' and self.stage_time >= VIEW_SECONDS:
                 ring_bell()                     # koniec minuty
+                marker(21 + self.index, 'OBRAZ_%d_KONIEC' % (self.index + 1))   # ZMIANA 11
                 covers[self.index].close()
                 if self.index < len(PAINTINGS) - 1:
                     self.index += 1
@@ -663,6 +695,106 @@ class Experience(object):
             elif self.stage == 'END' and self.stage_time >= ENDING_SECONDS:
                 self.go('DONE')
         self.refresh()
+# ----- ZMIANA 11: STOPKA BIOPAC (skopiowana z template/main.py XR Living Lab) -----
+# OFF: znaczniki tylko w konsoli. TTL: port LPT (vizparallel). NDT: AcqKnowledge przez sieć.
+server = None
+ttl = None
+marker_failed = False
+ttl_queue = deque()
+ttl_state = 'IDLE'
+ttl_deadline = 0.0
+
+def marker_error(exc):
+    global marker_failed, ttl_state
+    marker_failed = True
+    ttl_queue.clear()
+    ttl_state = 'IDLE'
+    print('MARKER ERROR / BLAD MARKERA:', MARKER_MODE, exc)
+    if ttl is not None:
+        try:
+            ttl.write(0, TTL_PORT)
+        except Exception as reset_error:
+            print('TTL ZERO FAILED / BLAD ZEROWANIA:', reset_error)
+
+if MARKER_MODE not in ('OFF', 'TTL', 'NDT'):
+    raise ValueError('MARKER_MODE must be OFF, TTL or NDT')
+
+try:
+    if MARKER_MODE == 'NDT':
+        import biopacndt
+        server = biopacndt.AcqNdtQuickConnect()
+        if server is None:
+            raise RuntimeError('No AcqKnowledge server / Brak serwera')
+    elif MARKER_MODE == 'TTL':
+        if type(TTL_PORT) is not int or TTL_PORT <= 0:
+            raise ValueError('Set verified TTL_PORT / Ustaw sprawdzony TTL_PORT')
+        if TTL_PULSE_SECONDS <= 0 or TTL_GAP_SECONDS <= 0:
+            raise ValueError('TTL times must be positive / Czasy TTL musza byc dodatnie')
+        import vizparallel
+        ttl = vizparallel
+        ttl.write(0, TTL_PORT)
+    print('MARKER MODE / TRYB:', MARKER_MODE, '(verify recording / sprawdz zapis)')
+except Exception as exc:
+    marker_error(exc)
+
+def ttl_tick():
+    # Serialize pulses and leave a zero gap / Kolejkuj impulsy i rozdzielaj zerem.
+    global ttl_state, ttl_deadline
+    if MARKER_MODE != 'TTL' or marker_failed:
+        return
+    now = time.monotonic()
+    try:
+        if ttl_state == 'HIGH' and now >= ttl_deadline:
+            ttl.write(0, TTL_PORT)
+            ttl_state = 'GAP'
+            ttl_deadline = time.monotonic() + TTL_GAP_SECONDS
+        elif ttl_state == 'GAP' and now >= ttl_deadline:
+            ttl_state = 'IDLE'
+        if ttl_state == 'IDLE' and ttl_queue:
+            code, name = ttl_queue.popleft()
+            ttl.write(code, TTL_PORT)
+            sent = time.monotonic()
+            ttl_state = 'HIGH'
+            ttl_deadline = sent + TTL_PULSE_SECONDS
+            print('TTL WRITE / ZAPIS', sent, code, name)
+    except Exception as exc:
+        marker_error(exc)
+
+def marker(code, name):
+    if type(code) is not int or not 1 <= code <= 255:
+        raise ValueError('Marker code must be 1..255 / Kod musi byc 1..255')
+    print('MARKER REQUEST / ZADANIE', time.monotonic(), MARKER_MODE, code, name)
+    if MARKER_MODE == 'OFF':
+        return
+    if marker_failed:
+        print('NOT SENT / NIE WYSLANO:', code, name)
+        return
+    if MARKER_MODE == 'NDT':
+        try:
+            server.insertGlobalEvent('stimulus', str(code), name)
+        except Exception as exc:
+            marker_error(exc)
+    else:
+        ttl_queue.append((code, name))
+        if ttl_state == 'IDLE':
+            ttl_tick()
+        else:
+            print('TTL QUEUED / W KOLEJCE:', code, name)
+
+def marker_shutdown():
+    if MARKER_MODE == 'TTL' and ttl is not None:
+        if ttl_state == 'HIGH' or ttl_queue:
+            print('TTL interrupted / Przerwany impuls lub kolejka:', len(ttl_queue))
+        ttl_queue.clear()
+        try:
+            ttl.write(0, TTL_PORT)
+        except Exception as exc:
+            marker_error(exc)
+
+closing = False
+# ----- koniec stopki BIOPAC -----
+
+
 
 rig = HardwareRig()
 scene = StreamScene()
@@ -687,18 +819,52 @@ pause_label.fontSize(46)
 pause_label.setBackdrop(viz.BACKDROP_OUTLINE)
 pause_label.visible(viz.OFF)
 experience = Experience(scene)
+
+def test_marker():
+    # ZMIANA 11: SPACJA / spust - znacznik testowy (sprawdzenie zapisu).
+    if not closing:
+        marker(3, 'TEST')
+
+
+def request_exit():
+    # ZMIANA 11: ESC - przerwij (jeśli trwa), wyślij zaległe impulsy, potem zamknij.
+    global closing
+    if closing:
+        return
+    if experience.active():
+        marker(4, 'ABORT')
+    closing = True                               # update() zamknie program
+
+
+def on_exit():
+    # ZMIANA 11: zamknięcie okna krzyżykiem - też zaznacz przerwanie.
+    if not closing and experience.active():
+        marker(4, 'ABORT')
+    marker_shutdown()
+
+
+
 buttons = ControllerButtons(rig.display, [
     ('CONTROLLER_A_BUTTON', experience.start),
+    ('CONTROLLER_TRIGGER_BUTTON', test_marker),   # ZMIANA 11
     ('CONTROLLER_B_BUTTON', experience.pause),
 ])
 
 vizact.onkeydown(viz.KEY_RETURN, experience.start)
 vizact.onkeydown('p', experience.pause)
-vizact.onkeydown('r', experience.reset)
+vizact.onkeydown('r', experience.restart)     # ZMIANA 11: było experience.reset
+vizact.onkeydown(' ', test_marker)              # ZMIANA 11
+vizact.onkeydown(viz.KEY_ESCAPE, request_exit)  # ZMIANA 11
+viz.callback(viz.EXIT_EVENT, on_exit)           # ZMIANA 11
 vizact.onkeydown('h', experience.toggle_text)
 vizact.onkeydown(viz.KEY_HOME, rig.home)
 
 def update():
+    ttl_tick()                                   # ZMIANA 11: impulsy TTL (tylko tryb TTL)
+    if closing:                                  # ZMIANA 11: po ESC czekamy na impulsy
+        if marker_failed or (ttl_state == 'IDLE' and not ttl_queue):
+            viz.quit()
+        return
     # Ograniczenie dt zapobiega skokom po zatrzymaniu debuggera/okna.
     dt = min(max(viz.getFrameElapsed(),0.0),.1)
     rig.update(dt)
@@ -711,5 +877,4 @@ def update():
 
 vizact.onupdate(0,update)
 print('Leśna galeria | zajęcia 3 | ' + rig.mode)
-print('ENTER start | WASD chodzenie | P pauza | R od nowa | H napisy | ESC wyjście')
-
+print('ENTER start | WASD chodzenie | P pauza | R od nowa | SPACJA marker testowy | H napisy | ESC wyjście')
