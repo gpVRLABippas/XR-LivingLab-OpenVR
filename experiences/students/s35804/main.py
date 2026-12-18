@@ -125,13 +125,15 @@ RELEASE_COOLDOWN = 1.5
 STREAM_WIDTH = 3.8
 STREAM_LENGTH = 34.0
 EYE_HEIGHT = 1.55
-WALK_SPEED = 1.2                  # m/s, spokojne tempo spaceru (ZMIANA 1)
+WALK_SPEED = 1.8                  # m/s, spokojne tempo spaceru (ZMIANA 1)
 TREES_PER_SIDE = 30               # ZMIANA 2: gęstszy las (było 15 drzew na brzeg)
 POLANA_X, POLANA_Z = -8.5, 12.0   # ZMIANA 2: środek polany (lewy brzeg strumienia)
 POLANA_R = 5.0                    # ZMIANA 2: promień polany w metrach
 START_X, START_Z = -5.5, 0.0      # ZMIANA 2c: start na lewym brzegu, przy strumieniu
 MIN_X, MAX_X = -13.0, -2.8        # ZMIANA 2c: granice chodzenia lewo-prawo
 MIN_Z, MAX_Z = -1.0, 30.0         # ZMIANA 2c: granice chodzenia tył-przód
+MOUSE_SENSITIVITY = 150           # ZMIANA 7: o ile stopni obraca przeciągnięcie przez całe okno
+START_PITCH = 5.0                 # ZMIANA 7: lekko w dół, żeby obraz mieścił się w kadrze
 
 # ZMIANA 4: wystawa - trzy obrazy na brzegu polany
 ART_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art')
@@ -145,11 +147,12 @@ PAINTINGS = [                        # plik, X, Z - w kolejności oglądania
 
 
 COVER_SECONDS = 2.5                  # ZMIANA 5: ile sekund trwa zwijanie zasłony
-VIEW_DISTANCE = 2.3                  # ZMIANA 6: z jakiej odległości oglądamy obraz (metry)
+VIEW_DISTANCE = 2.0                  # ZMIANA 6: z jakiej odległości oglądamy obraz (metry)
 
 class HardwareRig(object):
     def __init__(self):
-        self.yaw, self.pitch = 0.0, 16.0
+        self.yaw, self.pitch = 0.0, START_PITCH   # ZMIANA 7: było 16.0
+        self.last_mouse = None               # ZMIANA 7: poprzednia pozycja myszy
         self.pos = [START_X, START_Z]        # ZMIANA 1: pozycja gracza na ziemi [x, z]
         self.display = start_display()
         self.mode = self.display[0]
@@ -157,7 +160,7 @@ class HardwareRig(object):
 
     def home(self):
         if self.mode == 'DESKTOP':
-            self.yaw, self.pitch = 0.0, 16.0
+            self.yaw, self.pitch = 0.0, START_PITCH   # ZMIANA 7: było 16.0
             self.pos = [START_X, START_Z]   # ZMIANA 2c: HOME wraca na nowy start
             viz.MainView.setPosition([START_X, EYE_HEIGHT, START_Z])
             viz.MainView.setEuler([self.yaw, self.pitch, 0])
@@ -169,6 +172,15 @@ class HardwareRig(object):
                                int(viz.key.isDown(viz.KEY_LEFT)))
         self.pitch += 25 * dt * (int(viz.key.isDown(viz.KEY_DOWN)) -
                                  int(viz.key.isDown(viz.KEY_UP)))
+                # ZMIANA 7: rozglądanie myszką - przytrzymaj lewy przycisk i przeciągnij.
+        if viz.mouse.getState() & viz.MOUSEBUTTON_LEFT:
+            mx, my = viz.mouse.getPosition()     # pozycja w oknie: od 0 do 1
+            if self.last_mouse is not None:
+                self.yaw += (mx - self.last_mouse[0]) * MOUSE_SENSITIVITY
+                self.pitch -= (my - self.last_mouse[1]) * MOUSE_SENSITIVITY * .6
+            self.last_mouse = (mx, my)
+        else:
+            self.last_mouse = None
         self.pitch = max(-25, min(65, self.pitch))
         viz.MainView.setEuler([self.yaw, self.pitch, 0])
         
