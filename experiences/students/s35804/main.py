@@ -78,7 +78,7 @@ def start_display():
             print('VR failed; desktop fallback / Blad VR; tryb desktop:', exc)
     viz.mouse.setOverride(viz.ON)
     viz.MainView.setPosition([0,1.55,0])
-    viz.MainWindow.fov(50)           # ZMIANA 9: szersze pole widzenia (było 40)
+    viz.MainWindow.fov(55)           # ZMIANA 9: szersze pole widzenia (było 40)
     print('Desktop / Monitor')
     return ('DESKTOP', None, None, None, None)
 
@@ -134,7 +134,7 @@ START_X, START_Z = -5.5, 0.0      # ZMIANA 2c: start na lewym brzegu, przy strum
 MIN_X, MAX_X = -13.0, -2.8        # ZMIANA 2c: granice chodzenia lewo-prawo
 MIN_Z, MAX_Z = -1.0, 30.0         # ZMIANA 2c: granice chodzenia tył-przód
 MOUSE_SENSITIVITY = 150           # ZMIANA 7: o ile stopni obraca przeciągnięcie przez całe okno
-START_PITCH = 5.0                 # ZMIANA 7: lekko w dół, żeby obraz mieścił się w kadrze
+START_PITCH = 8.0                 # ZMIANA 7: lekko w dół, żeby obraz mieścił się w kadrze
 
 # ZMIANA 4: wystawa - trzy obrazy na brzegu polany
 ART_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'art')
@@ -148,22 +148,23 @@ PAINTINGS = [                        # plik, X, Z - w kolejności oglądania
 
 
 COVER_SECONDS = 2.5                  # ZMIANA 5: ile sekund trwa zwijanie zasłony
-VIEW_DISTANCE = 2.0                  # ZMIANA 6: z jakiej odległości oglądamy obraz (metry)
+VIEW_DISTANCE = 1.7                  # ZMIANA 6: z jakiej odległości oglądamy obraz (metry)
 
 
 # ZMIANA 8: dźwięki
 AUDIO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'audio')
-FOREST_VOLUME = 0.6                  # głośność tła: strumień i ptaki (0-1)
+FOREST_VOLUME = 0.45                  # głośność tła: strumień i ptaki (0-1)
 BELL_VOLUME = 0.8                    # głośność dzwonka (0-1)
 
 # ZMIANA 9: przebieg ćwiczenia (czasy w sekundach)
-ORIENT_SECONDS = 20.0                # rozejrzenie się po polanie na początku
-WALK_TIMEOUT = 20.0                  # po tym czasie obraz odsłoni się sam
+ORIENT_SECONDS = 15.0                # rozejrzenie się po polanie na początku
+WALK_TIMEOUT = 15.0                  # po tym czasie obraz odsłoni się sam
 VIEW_SECONDS = 60.0                  # minuta z jednym obrazem
-ENDING_SECONDS = 40.0                # zakończenie
+ENDING_SECONDS = 25.0                # zakończenie
 ARRIVE_RADIUS = 0.8                  # jak blisko środka kręgu trzeba stanąć (metry)
+TIME_SPEED = 1.0                     # ZMIANA 10: 1.0 = normalnie, 3.0 = 3x szybciej (do testów)
+PEEK_AMOUNT = 0.3                    # ZMIANA 10: jak mocno uchylić zasłonę przed podejściem (1.0 = całkiem)
 BOARD_X, BOARD_Z = START_X, 3.5      # tablica startowa: na brzegu, przed startem
-
 class HardwareRig(object):
     def __init__(self):
         self.yaw, self.pitch = 0.0, START_PITCH   # ZMIANA 7: było 16.0
@@ -304,6 +305,10 @@ class Cover(object):
 
     def close(self):
         self.target = 0.0
+    
+    def peek(self):
+        # ZMIANA 10: uchyla zasłonę, żeby obraz przyciągnął uwagę z daleka.
+        self.target = PEEK_AMOUNT
 
     def update(self, dt):
         step = dt / COVER_SECONDS                # ile przybliżyć się w tej klatce
@@ -543,10 +548,13 @@ class Experience(object):
         self.hint.color(.77,.83,.76)
         self.hint.disable(viz.LIGHTING)
         self.plaques = [Plaque(p) for p in paintings]   # tabliczki pod obrazami
+        self.paused = False
         self.reset()
 
     def reset(self):
         # Wszystko wraca do stanu początkowego: zasłony, strzałka, czas, pozycja.
+        if self.paused:
+            self.pause()                        # ZMIANA 10: najpierw wyłącz pauzę (napis, dźwięk)
         self.stage = 'INTRO'
         self.index = 0                 # który obraz (0, 1, 2)
         self.stage_time = 0.0          # ile sekund trwa obecny etap
@@ -568,6 +576,7 @@ class Experience(object):
         self.stage_time = 0.0
         if stage == 'WALK':
             guide.show(self.index)              # strzałka nad kolejnym obrazem
+            covers[self.index].peek()           # ZMIANA 10: uchylona zasłona przyciąga wzrok
         elif stage == 'VIEW':
             guide.hide()
             covers[self.index].open()           # odsłaniamy obraz
@@ -579,6 +588,12 @@ class Experience(object):
     def pause(self):
         if self.stage in ('ORIENT', 'WALK', 'VIEW', 'END'):
             self.paused = not self.paused
+            pause_label.visible(self.paused)    # ZMIANA 10: duży napis PAUZA na ekranie
+            if forest_sound:
+                if self.paused:
+                    forest_sound.pause()        # cisza = wyraźny znak pauzy
+                else:
+                    forest_sound.play()         # gra dalej od tego samego miejsca
             self.refresh()
 
     def toggle_text(self):
@@ -631,7 +646,7 @@ class Experience(object):
     def update(self, dt):
         self.scene.update(dt)                   # strumień i liście płyną zawsze
         if not self.paused and self.stage not in ('INTRO', 'DONE'):
-            self.stage_time += dt
+            self.stage_time += dt * TIME_SPEED   # ZMIANA 10
             if self.stage == 'ORIENT' and self.stage_time >= ORIENT_SECONDS:
                 self.go('WALK')
             elif self.stage == 'WALK':
@@ -665,6 +680,12 @@ def ring_bell():
     if bell_sound:
         bell_sound.stop()                                    # przewiń na początek
         bell_sound.play()
+pause_label = viz.addText('PAUZA\nP - wróć do ćwiczenia', viz.SCREEN)   # ZMIANA 10
+pause_label.alignment(viz.ALIGN_CENTER_CENTER)
+pause_label.setPosition([.5, .5, 0])         # środek ekranu (0-1)
+pause_label.fontSize(46)
+pause_label.setBackdrop(viz.BACKDROP_OUTLINE)
+pause_label.visible(viz.OFF)
 experience = Experience(scene)
 buttons = ControllerButtons(rig.display, [
     ('CONTROLLER_A_BUTTON', experience.start),
