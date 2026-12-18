@@ -78,6 +78,7 @@ def start_display():
             print('VR failed; desktop fallback / Blad VR; tryb desktop:', exc)
     viz.mouse.setOverride(viz.ON)
     viz.MainView.setPosition([0,1.55,0])
+    viz.MainWindow.fov(50)           # ZMIANA 9: szersze pole widzenia (było 40)
     print('Desktop / Monitor')
     return ('DESKTOP', None, None, None, None)
 
@@ -154,6 +155,14 @@ VIEW_DISTANCE = 2.0                  # ZMIANA 6: z jakiej odległości oglądamy
 AUDIO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'audio')
 FOREST_VOLUME = 0.6                  # głośność tła: strumień i ptaki (0-1)
 BELL_VOLUME = 0.8                    # głośność dzwonka (0-1)
+
+# ZMIANA 9: przebieg ćwiczenia (czasy w sekundach)
+ORIENT_SECONDS = 20.0                # rozejrzenie się po polanie na początku
+WALK_TIMEOUT = 20.0                  # po tym czasie obraz odsłoni się sam
+VIEW_SECONDS = 60.0                  # minuta z jednym obrazem
+ENDING_SECONDS = 40.0                # zakończenie
+ARRIVE_RADIUS = 0.8                  # jak blisko środka kręgu trzeba stanąć (metry)
+BOARD_X, BOARD_Z = START_X, 3.5      # tablica startowa: na brzegu, przed startem
 
 class HardwareRig(object):
     def __init__(self):
@@ -351,6 +360,35 @@ def load_sound(filename, volume, loop=False):
     sound.loop(viz.ON if loop else viz.OFF)
     return sound
 
+
+
+class Plaque(object):
+    # ZMIANA 9: tabliczka z napisem pod obrazem (jak w muzeum).
+    def __init__(self, painting_group):
+        y = -(PAINTING_H/2 + .27)                # tuż pod ramą obrazu
+        self.board = box([0, y, .02], [1.8, .36, .03], (.15,.23,.22))
+        self.board.setParent(painting_group)
+        self.text = viz.addText3D('')
+        self.text.setParent(painting_group)
+        self.text.alignment(viz.ALIGN_CENTER_CENTER)
+        self.text.setPosition([0, y, .045])
+        self.text.setEuler([180, 0, 0])         # napis czytelny od strony polany
+        self.text.setScale([.068,.068,.068])
+        self.text.color(.95,.94,.83)
+        self.text.disable(viz.LIGHTING)
+        self.hide()
+
+    def show(self, message):
+        self.text.message(message)
+        self.board.visible(viz.ON)
+        self.text.visible(viz.ON)
+
+    def hide(self):
+        self.board.visible(viz.OFF)
+        self.text.visible(viz.OFF)
+
+
+
 def make_leaf(color):
     # Dwie lekko nachylone połowy dają wyraźny grzbiet liścia.
     outline = [(0,0,-.20),(-.10,0,-.09),(-.12,0,.035),
@@ -454,96 +492,162 @@ class StreamScene(object):
                                2*math.sin(.8*t+p),3*math.sin(.61*t+p)])
 
 
+# ZMIANA 9: teksty ćwiczenia "Jedna minuta z dziełem"
+INTRO_TEXT = ('Leśna galeria\n'
+              'Na polanie czekają trzy zasłonięte obrazy.\n'
+              'Przy każdym spędzisz około minuty na spokojnym patrzeniu.\n'
+              'Złota strzałka pokaże, dokąd podejść. Dzwonek oznacza koniec minuty.\n'
+              'Naciśnij ENTER lub A, gdy chcesz zacząć.')
+ORIENT_TEXT = ('Rozejrzyj się po polanie.\n'
+               'Posłuchaj strumienia i ptaków.\n'
+               'Oddychaj tak, jak jest Ci wygodnie.\n'
+               'Za chwilę pojawi się złota strzałka.')
+AWAY_TEXT = 'Ćwiczenie trwa przy obrazach na polanie.'
+WALK_TEXT = 'Podejdź spokojnie do obrazu\ni stań w jasnym kręgu.'
+VIEW_TEXTS = [   # trzy wskazówki na każdą minutę: 0-20 s, 20-40 s, 40-60 s
+    ['Patrz spokojnie.\nZauważ kolory światła i wody.',
+     'Nie musisz oceniać ani nazywać.\nPo prostu patrz.',
+     'Jeśli uwaga odpłynie, to w porządku.\nŁagodnie wróć do obrazu.'],
+    ['Zauważ linie i kształty drzew.',
+     'Gdy pojawi się ocena,\nzauważ ją i wróć do patrzenia.',
+     'Poszukaj jednego szczegółu,\nktóry umknął za pierwszym razem.'],
+    ['Zauważ, jak kolory się przenikają.',
+     'Myśli przychodzą i odchodzą.\nObraz zostaje.',
+     'Oddychaj spokojnie.\nOstatnie chwile z tym obrazem.'],
+]
+ENDING_TEXT = 'Na dziś wystarczy.\nSpójrz jeszcze raz na całą wystawę.\nJaki szczegół zapamiętasz?'
+DONE_TEXT = 'Dziękuję za ten spacer.\nR - zacznij od nowa\nESC - wyjście'
+PAUSE_TEXT = 'Pauza\nMożesz przerwać w dowolnym momencie.\nP lub B - wróć do ćwiczenia.'
+HINT_TEXT = ('ENTER/A: start   W A S D: chodzenie   mysz/strzałki: rozglądanie\n'
+             'P/B: pauza   R: od nowa   H: napisy   ESC: wyjście')
+
+
 class Experience(object):
+    # ZMIANA 9: przebieg ćwiczenia "Jedna minuta z dziełem".
+    # Etapy: INTRO -> ORIENT -> (WALK -> VIEW) x 3 -> END -> DONE
     def __init__(self, scene):
         self.scene = scene
-        self.running, self.paused = False, False
-        self.elapsed, self.last_release = 0.0, -100.0
-        self.feedback_until = -1.0
         self.show_text = True
-        # Stała tablica świata: wspólna dla desktopu i przyszłego stereo.
-        self.board = box([0,1.33,4.15],[3.45,.90,.045],(.15,.23,.22))
+        # Tablica startowa: na brzegu, na wprost miejsca startu.
+        self.board = box([BOARD_X,1.38,BOARD_Z],[3.45,1.10,.045],(.15,.23,.22))
         self.text = viz.addText3D('')
         self.text.alignment(viz.ALIGN_CENTER_CENTER)
-        self.text.setPosition([0,1.38,4.10])
-        self.text.setScale([.087,.087,.087])
+        self.text.setPosition([BOARD_X,1.47,BOARD_Z-.05])
+        self.text.setScale([.072,.072,.072])
         self.text.color(.95,.94,.83)
         self.text.disable(viz.LIGHTING)
-        self.hint = viz.addText3D('ENTER/A: start   SPACE/trigger: leaf / lisc\nP/B: pause / pauza   R: reset   ESC: exit / wyjscie')
+        self.hint = viz.addText3D(HINT_TEXT)
         self.hint.alignment(viz.ALIGN_CENTER_CENTER)
-        self.hint.setPosition([0,1.01,4.10])
-        self.hint.setScale([.048,.048,.048])
+        self.hint.setPosition([BOARD_X,.93,BOARD_Z-.05])
+        self.hint.setScale([.042,.042,.042])
         self.hint.color(.77,.83,.76)
         self.hint.disable(viz.LIGHTING)
+        self.plaques = [Plaque(p) for p in paintings]   # tabliczki pod obrazami
+        self.reset()
+
+    def reset(self):
+        # Wszystko wraca do stanu początkowego: zasłony, strzałka, czas, pozycja.
+        self.stage = 'INTRO'
+        self.index = 0                 # który obraz (0, 1, 2)
+        self.stage_time = 0.0          # ile sekund trwa obecny etap
+        self.paused = False
         self.last_message = None
+        for cover in covers:
+            cover.close()
+        guide.hide()
+        rig.home()
         self.refresh()
 
     def start(self):
-        if not self.running:
-            self.running, self.paused = True, False
-            self.elapsed, self.last_release = 0.0, -100.0
-            self.scene.reset_user_leaves()
-            self.refresh()
+        if self.stage == 'INTRO':
+            self.go('ORIENT')
 
-    def reset(self):
-        self.running, self.paused = False, False
-        self.elapsed = 0.0
-        self.feedback_until = -1.0
-        self.scene.reset_user_leaves()
+    def go(self, stage):
+        # Przejście do nowego etapu i to, co ma się wtedy wydarzyć.
+        self.stage = stage
+        self.stage_time = 0.0
+        if stage == 'WALK':
+            guide.show(self.index)              # strzałka nad kolejnym obrazem
+        elif stage == 'VIEW':
+            guide.hide()
+            covers[self.index].open()           # odsłaniamy obraz
+        elif stage == 'END':
+            for cover in covers:
+                cover.open()                    # na koniec cała wystawa
         self.refresh()
 
-    def release_leaf(self):
-        if not self.running or self.paused or self.elapsed >= SESSION_SECONDS:
-            return
-        if self.elapsed-self.last_release < RELEASE_COOLDOWN:
-            return
-        if self.scene.release():
-            self.last_release = self.elapsed
-            self.feedback_until = self.elapsed+3
-
     def pause(self):
-        if self.running and self.elapsed < SESSION_SECONDS:
+        if self.stage in ('ORIENT', 'WALK', 'VIEW', 'END'):
             self.paused = not self.paused
             self.refresh()
 
     def toggle_text(self):
         self.show_text = not self.show_text
-        for node in [self.board,self.text,self.hint]:
+        for node in [self.board, self.text, self.hint]:
             node.visible(self.show_text)
-
-    def refresh(self):
-        f = self.elapsed / max(1,SESSION_SECONDS)
-        if not self.running:
-            message = 'Liście na strumieniu\nUsiądź wygodnie. To chwila na obserwację.\nNaciśnij ENTER lub A, gdy chcesz zacząć.'
-        elif self.paused:
-            message = 'Pauza\nMożesz przerwać w dowolnym momencie.\nP lub B — wróć do ćwiczenia.'
-        elif f >= 1:
-            message = 'Na dziś wystarczy.\nZauważ otoczenie i kontakt stóp z podłożem.\nCo zabierzesz z tej chwili do swojego dnia?'
-        elif self.elapsed < self.feedback_until:
-            message = 'Możesz powierzyć tę myśl liściowi.\nObserwuj przez chwilę, jak płynie.\nNie musisz sprawdzać, czy myśl zniknęła.'
-        elif f < .10:
-            message = 'Zauważ wodę, kolory i płynące liście.\nOddychaj tak, jak jest Ci wygodnie.\nNie musisz niczego zmieniać.'
-        elif f < .24:
-            message = 'Gdy zauważysz myśl, możesz wyobrazić ją na liściu.\nSPACJA lub spust wypuszcza liść na wodę.\nNie wpisuj myśli — wystarczy ją zauważyć.'
-        elif f < .46:
-            message = 'Pozwól liściowi płynąć we własnym tempie.\nJeśli myśl wraca, to w porządku.\nMożesz zauważyć ją jeszcze raz.'
-        elif f < .72:
-            message = 'Kiedy pochłonie Cię jakaś historia,\nłagodnie wróć do widoku strumienia.\nNie trzeba zatrzymywać myśli.'
-        elif f < .92:
-            message = 'Możesz wypuścić kolejny liść albo tylko patrzeć.\nNie ma właściwej liczby liści.\nSpokój nie jest warunkiem ukończenia.'
-        else:
-            message = 'Za chwilę zakończymy.\nZauważ także dźwięki w swoim pokoju.\nMożesz wracać do zauważania myśli bez gogli.'
-        if message != self.last_message:
-            self.text.message(message)
-            self.last_message = message
-
-    def update(self, dt):
-        if not self.paused:
-            self.scene.update(dt)
-            if self.running:
-                self.elapsed = min(SESSION_SECONDS,self.elapsed+dt)
+        self.last_message = None                # wymuś odświeżenie tabliczek
         self.refresh()
 
+    def arrived(self):
+        # Czy użytkownik stoi w kręgu przed obecnym obrazem?
+        pos = viz.MainView.getPosition()
+        spot_x, spot_z = view_spot(self.index)
+        return math.hypot(pos[0] - spot_x, pos[2] - spot_z) < ARRIVE_RADIUS
+
+    def current_message(self):
+        # Zwraca (gdzie, tekst). "gdzie" to 'board' albo numer obrazu.
+        last = len(PAINTINGS) - 1
+        if self.stage == 'INTRO':
+            where, message = 'board', INTRO_TEXT
+        elif self.stage == 'ORIENT':
+            where, message = 'board', ORIENT_TEXT
+        elif self.stage == 'WALK':
+            where, message = self.index, WALK_TEXT
+        elif self.stage == 'VIEW':
+            part = min(2, int(self.stage_time / (VIEW_SECONDS / 3)))
+            where, message = self.index, VIEW_TEXTS[self.index][part]
+        elif self.stage == 'END':
+            where, message = last, ENDING_TEXT
+        else:
+            where, message = last, DONE_TEXT
+        if self.paused:
+            message = PAUSE_TEXT
+        return where, message
+
+    def refresh(self):
+        where, message = self.current_message()
+        if (where, message) == self.last_message:
+            return                              # nic się nie zmieniło
+        self.last_message = (where, message)
+        for plaque in self.plaques:
+            plaque.hide()
+        if where == 'board':
+            self.text.message(message)
+        else:
+            self.text.message(AWAY_TEXT)
+            if self.show_text:
+                self.plaques[where].show(message)
+
+    def update(self, dt):
+        self.scene.update(dt)                   # strumień i liście płyną zawsze
+        if not self.paused and self.stage not in ('INTRO', 'DONE'):
+            self.stage_time += dt
+            if self.stage == 'ORIENT' and self.stage_time >= ORIENT_SECONDS:
+                self.go('WALK')
+            elif self.stage == 'WALK':
+                if self.arrived() or self.stage_time >= WALK_TIMEOUT:
+                    self.go('VIEW')
+            elif self.stage == 'VIEW' and self.stage_time >= VIEW_SECONDS:
+                ring_bell()                     # koniec minuty
+                covers[self.index].close()
+                if self.index < len(PAINTINGS) - 1:
+                    self.index += 1
+                    self.go('WALK')
+                else:
+                    self.go('END')
+            elif self.stage == 'END' and self.stage_time >= ENDING_SECONDS:
+                self.go('DONE')
+        self.refresh()
 
 rig = HardwareRig()
 scene = StreamScene()
@@ -564,39 +668,14 @@ def ring_bell():
 experience = Experience(scene)
 buttons = ControllerButtons(rig.display, [
     ('CONTROLLER_A_BUTTON', experience.start),
-    ('CONTROLLER_TRIGGER_BUTTON', experience.release_leaf),
     ('CONTROLLER_B_BUTTON', experience.pause),
 ])
 
 vizact.onkeydown(viz.KEY_RETURN, experience.start)
-vizact.onkeydown(' ', experience.release_leaf)
 vizact.onkeydown('p', experience.pause)
 vizact.onkeydown('r', experience.reset)
 vizact.onkeydown('h', experience.toggle_text)
 vizact.onkeydown(viz.KEY_HOME, rig.home)
-
-
-
-def toggle_cover(i):
-    # ZMIANA 5 - TYMCZASOWE do testu: klawisze 1, 2, 3 odsłaniają/zasłaniają obrazy.
-    covers[i].target = 1.0 - covers[i].target
-
-for i in range(len(covers)):
-    vizact.onkeydown(str(i+1), toggle_cover, i)
-
-guide_index = -1
-
-def cycle_guide():
-    # ZMIANA 6 - TYMCZASOWE do testu: G przestawia strzałkę na kolejny obraz.
-    global guide_index
-    guide_index += 1
-    if guide_index >= len(PAINTINGS):
-        guide_index = -1
-        guide.hide()
-    else:
-        guide.show(guide_index)
-
-vizact.onkeydown('g', cycle_guide)
 
 def update():
     # Ograniczenie dt zapobiega skokom po zatrzymaniu debuggera/okna.
@@ -610,6 +689,6 @@ def update():
 
 
 vizact.onupdate(0,update)
-print('Liście na strumieniu | alfa 0.1 | ' + rig.mode)
-print('ENTER start | SPACJA liść | P pauza | R reset | H napisy | HOME widok')
+print('Leśna galeria | zajęcia 3 | ' + rig.mode)
+print('ENTER start | WASD chodzenie | P pauza | R od nowa | H napisy | ESC wyjście')
 
