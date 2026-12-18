@@ -1,4 +1,4 @@
-# Rejestr licencji zasobów
+# Rejestr licencji zasobów.
 
 Wszystkie elementy sceny (podłoże, ścieżka, drzewa, cokoły, instalacje artystyczne oraz napisy 3D) są generowane proceduralnie w kodzie `main.py` za pomocą wbudowanych prymitywów WorldViz Vizard (`vizshape`, `viz.addText3D`).
 

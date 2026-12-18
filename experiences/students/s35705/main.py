@@ -4,7 +4,7 @@ Autor: Mateusz Małolepszy (s35705)
 Rok: 2026
 Licencja kodu: GPL-3.0
 Na podstawie minimalnego szablonu XR Living Lab IP PAN (WorldViz Vizard 8.3.1).
-Bez zewnętrznych zasobów (geometria proceduralna). BIOPAC: domyślnie OFF.
+Bez zewnętrznych zasobów (geometria proceduralna). BIOPAC: domyślnie OFF..
 """
 import math
 import random
