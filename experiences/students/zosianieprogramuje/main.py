@@ -375,7 +375,37 @@ help_text.color(GRAPHITE)
 
 
 # --- Slots and objects / Pola i przedmioty ---
-pick_map = {}
+pick_map = {}   # node id -> Item or Slot / id wezla -> przedmiot lub pole
+
+
+def node_key(node):
+    try:
+        return node.id
+    except Exception:
+        return id(node)
+
+
+def register(node, target):
+    pick_map[node_key(node)] = target
+
+
+def lookup(node):
+    """Find the Item/Slot for a picked node, also via its parents.
+    Znajdz przedmiot/pole dla wskazanego wezla, takze przez rodzicow."""
+    todo, seen = [node], set()
+    while todo:
+        current = todo.pop()
+        key = node_key(current)
+        if key in seen:
+            continue
+        seen.add(key)
+        if key in pick_map:
+            return pick_map[key]
+        try:
+            todo.extend(current.getParents())
+        except Exception:
+            pass
+    return None
 
 
 class Slot(object):
@@ -388,7 +418,7 @@ class Slot(object):
         self.disc.color([0.95, 0.9, 0.6])
         self.disc.alpha(0.35)
         self.disc.visible(False)
-        pick_map[self.disc] = self
+        register(self.disc, self)
 
 
 frame_slots = [Slot([x, ITEM_Y, z], True) for z in SLOT_ZS for x in SLOT_XS]
@@ -482,7 +512,8 @@ class Item(object):
         self.parts = builder(color)
         for node, _ in self.parts:
             node.setParent(self.group)
-            pick_map[node] = self
+            register(node, self)
+        register(self.group, self)
         self.slot = None
         self.in_frame = True
 
@@ -507,7 +538,8 @@ class Item(object):
         if self.slot is not None:
             self.slot.occupant = None
         for node, _ in self.parts:
-            pick_map.pop(node, None)
+            pick_map.pop(node_key(node), None)
+        pick_map.pop(node_key(self.group), None)
         self.group.remove()
 
 
@@ -598,10 +630,19 @@ def move_to(item, slot):
     select(None)
 
 
+def not_ready_message():
+    if session_state == 'INTRO':
+        info_text.message(u'Najpierw naci\u015bnij ENTER (kontroler: A), aby rozpocz\u0105\u0107.')
+    elif session_state == 'DONE':
+        info_text.message(END_TEXT)
+
+
 def on_pick(node):
+    target = lookup(node)
+    print('PICK / WYBOR:', node, '->', type(target).__name__ if target else None)
     if not interactive():
+        not_ready_message()
         return
-    target = pick_map.get(node)
     if isinstance(target, Item):
         select(target)
     elif isinstance(target, Slot) and selected is not None:
@@ -612,8 +653,11 @@ def desktop_click():
     if mode != 'DESKTOP':
         return
     info = viz.pick(info=True)
+    print('CLICK / KLIK, hit:', bool(info.valid))
     if info.valid:
         on_pick(info.object)
+    elif not interactive():
+        not_ready_message()
 
 
 def gaze_select():
@@ -630,7 +674,12 @@ def gaze_select():
 
 
 def duplicate():
-    if selected is None or not interactive():
+    print('KEY Q / DUPLIKUJ, selected:', selected is not None)
+    if not interactive():
+        not_ready_message()
+        return
+    if selected is None:
+        info_text.message(u'Najpierw kliknij przedmiot, potem Q.')
         return
     origin = selected.origin or selected
     if origin.copies >= MAX_COPIES:
@@ -652,7 +701,12 @@ def duplicate():
 
 
 def out_of_frame():
+    print('KEY X / POZA RAME, selected:', selected is not None)
+    if not interactive():
+        not_ready_message()
+        return
     if selected is None or not selected.in_frame:
+        info_text.message(u'Najpierw kliknij przedmiot w ramie, potem X.')
         return
     free = [s for s in shelf_slots if s.occupant is None]
     if free:
@@ -661,9 +715,11 @@ def out_of_frame():
 
 def show_axis():
     global axis_until
-    if interactive():
-        axis_until = time.monotonic() + AXIS_SECONDS
-        axis_line.visible(True)
+    print('KEY S / OS SYMETRII, state:', session_state)
+    if session_state == 'DONE' or PAINT_STAGES[paint_index][5] is None:
+        return
+    axis_until = time.monotonic() + AXIS_SECONDS
+    axis_line.visible(True)
 
 
 def scene_start():
@@ -737,9 +793,9 @@ if mode == 'VR':
     reticle_link.preTrans([0, 0, 1.5])
 
 vizact.onmousedown(viz.MOUSEBUTTON_LEFT, desktop_click)
-vizact.onkeydown('q', duplicate)
-vizact.onkeydown('x', out_of_frame)
-vizact.onkeydown('s', show_axis)
+for key, action in (('q', duplicate), ('x', out_of_frame), ('s', show_axis)):
+    vizact.onkeydown(key, action)
+    vizact.onkeydown(key.upper(), action)   # Caps Lock / Shift
 # ----------------------------------
 
 # ----- BIOPAC FOOTER / STOPKA BIOPAC -----
