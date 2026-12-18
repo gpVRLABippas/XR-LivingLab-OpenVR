@@ -51,3 +51,5 @@ Otwórz `main.py` w WorldViz Vizard 8.3.1, naciśnij **F5** i wybierz `Desktop /
 * **Gogle VR (OpenXR):** nie testowano (brak dostępu do gogli; wybór trybu przy starcie zachowany).
 * **BIOPAC:** nie testowano (domyślnie `MARKER_MODE = 'OFF'`, bez podłączonego sprzętu).
 * **Uwaga:** prototyp badawczo-dydaktyczny, nie jest zwalidowaną interwencją kliniczną.
+
+.
