@@ -40,41 +40,22 @@ SEQUENCE = [
 ]
 
 # Etap 3: minutowe ćwiczenie uważności z odsłoniętym obrazem. Opis prowadzi
-# wzrok po konkretnych częściach dzieła, więc zależy od obrazu (klucz = nazwa
-# pliku bez rozszerzenia). Dla własnych obrazów bez opisu – wersja ogólna.
+# wzrok po konkretnych częściach „Gwiaździstej nocy”.
 # (identyfikator, od której sekundy etapu, tekst)
-CLOSING = {
-    'gwiazdzista_noc': [
-        ('zakonczenie_1', 0,
-         'Mgła się rozwiewa. Obraz jest już cały.\nNie musisz już nic robić. Weź spokojny oddech.'),
-        ('zakonczenie_2', 10,
-         'Spójrz w lewo, na ciemny cyprys.\nWznosi się jak płomień od ziemi aż po niebo.\nPrzesuń wzrok powoli od jego podstawy po czubek.'),
-        ('zakonczenie_3', 22,
-         'Teraz środek nieba – wielki wir.\nPodążaj wzrokiem za jego liniami, bez pośpiechu.\nNiech oddech płynie w swoim tempie.'),
-        ('zakonczenie_4', 34,
-         'Po prawej, wysoko – pomarańczowy sierp księżyca w żółtej poświacie.\nWokół gwiazdy, każda w swoim kręgu światła.\nWybierz jedną i przyjrzyj się jej.'),
-        ('zakonczenie_5', 46,
-         'Zejdź wzrokiem w dół, do śpiącego miasteczka.\nŚwiecące okna, wieża kościoła, łagodne wzgórza.\nNiebo nad nim wiruje, a ono trwa spokojnie.'),
-        ('zakonczenie_6', 58,
-         'Popatrz jeszcze raz na cały obraz.\nZauważ kontakt stóp z podłożem\ni dźwięki w swoim pokoju.'),
-    ],
-    None: [
-        ('zakonczenie_ogolne_1', 0,
-         'Mgła się rozwiewa. Obraz jest już cały.\nNie musisz już nic robić. Weź spokojny oddech.'),
-        ('zakonczenie_ogolne_2', 10,
-         'Znajdź najjaśniejsze miejsce obrazu.\nZatrzymaj na nim wzrok przez kilka oddechów.'),
-        ('zakonczenie_ogolne_3', 24,
-         'Teraz najciemniejsze miejsce.\nZauważ, jak kolory przechodzą jeden w drugi.'),
-        ('zakonczenie_ogolne_4', 38,
-         'Poszukaj linii albo kształtu, który prowadzi wzrok.\nPodążaj za nim powoli, bez pośpiechu.'),
-        ('zakonczenie_ogolne_5', 54,
-         'Popatrz jeszcze raz na cały obraz.\nZauważ kontakt stóp z podłożem\ni dźwięki w swoim pokoju.'),
-    ],
-}
-
-
-def closing_steps(painting=None):
-    return CLOSING.get(painting, CLOSING[None])
+CLOSING = [
+    ('zakonczenie_1', 0,
+     'Mgła się rozwiewa. Obraz jest już cały.\nNie musisz już nic robić. Weź spokojny oddech.'),
+    ('zakonczenie_2', 10,
+     'Spójrz w lewo, na ciemny cyprys.\nWznosi się jak płomień od ziemi aż po niebo.\nPrzesuń wzrok powoli od jego podstawy po czubek.'),
+    ('zakonczenie_3', 22,
+     'Teraz środek nieba – wielki wir.\nPodążaj wzrokiem za jego liniami, bez pośpiechu.\nNiech oddech płynie w swoim tempie.'),
+    ('zakonczenie_4', 34,
+     'Po prawej, wysoko – pomarańczowy sierp księżyca w żółtej poświacie.\nWokół gwiazdy, każda w swoim kręgu światła.\nWybierz jedną i przyjrzyj się jej.'),
+    ('zakonczenie_5', 46,
+     'Zejdź wzrokiem w dół, do śpiącego miasteczka w dolinie.\nŚwiecące okna, wieża kościoła, łagodne wzgórza.\nNiebo nad nim wiruje, a ono trwa spokojnie.'),
+    ('zakonczenie_6', 58,
+     'Popatrz jeszcze raz na cały obraz.\nZauważ kontakt stóp z podłożem\ni dźwięki w swoim pokoju.'),
+]
 
 
 # Komunikaty stanu (poza osią czasu). {obraz} (tytuł – autor (rok)) wstawia main.py.
@@ -103,12 +84,11 @@ HINTS = {
 }
 
 
-def stage_message(stage, seconds_in_stage, trial_done=False, painting=None):
-    """Zwraca (identyfikator, tekst) komunikatu dla danego etapu i czasu.
-    painting – nazwa pliku obrazu bez rozszerzenia (dla etapu zakończenia)."""
+def stage_message(stage, seconds_in_stage, trial_done=False):
+    """Zwraca (identyfikator, tekst) komunikatu dla danego etapu i czasu."""
     current = None
     if stage == 'closing':
-        for key, start, text in closing_steps(painting):
+        for key, start, text in CLOSING:
             if seconds_in_stage >= start:
                 current = (key, text)
         return current
@@ -127,7 +107,6 @@ def all_messages():
     out += [(k, t) for k, s, a, c, t in SEQUENCE[:2]]
     out += [('proba_ok', STATES['proba_ok'])]
     out += [(k, t) for k, s, a, c, t in SEQUENCE[2:]]
-    out += [(k, t) for k, a, t in CLOSING['gwiazdzista_noc']]
+    out += [(k, t) for k, a, t in CLOSING]
     out += [(k, STATES[k]) for k in ('koniec', 'przerwano')]
-    out += [(k, t) for k, a, t in CLOSING[None]]
     return out

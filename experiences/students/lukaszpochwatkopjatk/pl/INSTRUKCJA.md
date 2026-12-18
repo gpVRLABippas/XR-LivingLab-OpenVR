@@ -8,13 +8,13 @@
 - Tytuł projektu: Gwiaździsta noc za mgłą myśli
 - Adres oryginalnego projektu: https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/tree/main/experiences/students/lukaszpochwatkopjatk
 - Licencja kodu: GPL-3.0
-- Preferowany sposób cytowania: lukaszpochwatkoPJATK (2026). *Gwiaździsta noc za mgłą myśli* [Doświadczenie VR, wersja beta 0.3]. XR Living Lab, IP PAN. https://github.com/gpVRLABippas/XR-LivingLab-OpenVR
+- Preferowany sposób cytowania: lukaszpochwatkoPJATK (2026). *Gwiaździsta noc za mgłą myśli* [Doświadczenie VR, wersja beta 0.4]. XR Living Lab, IP PAN. https://github.com/gpVRLABippas/XR-LivingLab-OpenVR
 - Informacja o wkładzie własnym i wykorzystanych wcześniejszych pracach: scena, interakcja z kulami myśli, mechanika mgły odsłaniającej obraz, dźwięki (syntezowane skryptem) i teksty sesji są wkładem własnym. Obraz „Gwiaździsta noc” (V. van Gogh, 1889) jest w domenie publicznej. Schemat uruchomienia (wybór Desktop/VR), obsługa przycisków kontrolera i stopka BIOPAC pochodzą z [szablonu XR Living Lab](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/tree/main/template); sposób budowania geometrii proceduralnej i struktura komunikatów są inspirowane przykładem [Liście na strumieniu](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/tree/main/examples/leaves_on_stream).
 
 Autorzy zachowują prawa autorskie do własnego wkładu. Zobacz [zasady współpracy i autorstwa](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/blob/main/pl/ZASADY_WSPOLPRACY.md).
 
 ## Koncepcja
-Uczestnik stoi nocą na łące otoczonej lasem. Niebo przed nim to obraz **„Gwiaździsta noc” Vincenta van Gogha (1889)**, który na początku zasnuwa mgła. Dolna krawędź obrazu schodzi pod horyzont i przechodzi w teren, więc obraz nie wisi w powietrzu, tylko staje się niebem nad łąką. Gdy uczestnik zauważy uporczywą myśl, „wyciąga ją z głowy” jako małą kulę światła i rzuca w niebo. Kula leci łukiem, wpada w mgłę, rozpływa się z cichym dźwiękiem i znika, a w tym miejscu mgła rozwiewa się miękkim prześwitem, odsłaniając fragment obrazu. Myśli odchodzą, a w ich miejscu pojawia się dzieło. W ostatnim etapie pozostała mgła rozwiewa się sama, a uczestnik uważnie ogląda cały obraz.
+Uczestnik stoi nocą na skraju łąki na wzgórzu, otoczony lasem. Przed nim rozciąga się obraz **„Gwiaździsta noc” Vincenta van Gogha (1889)**, który na początku zasnuwa mgła. Obraz jest wtopiony w krajobraz: namalowane niebo wznosi się nad horyzontem, a namalowana wioska leży w dolinie poniżej, tak jak w samym obrazie, malowanym z okna na wzgórzu nad Saint-Rémy. Gdy uczestnik zauważy uporczywą myśl, „wyciąga ją z głowy” jako małą kulę światła i rzuca w niebo. Kula leci łukiem, wpada w mgłę, rozpływa się z cichym dźwiękiem i znika, a w tym miejscu mgła rozwiewa się miękkim prześwitem, odsłaniając fragment obrazu. Myśli odchodzą, a w ich miejscu pojawia się dzieło. W ostatnim etapie pozostała mgła rozwiewa się sama, a uczestnik uważnie ogląda cały obraz.
 
 Środowisko: własne, nawiązujące do propozycji „Wejście do wnętrza obrazu” i „Wystawa na leśnej polanie” z [katalogu pomysłów](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/blob/main/docs/pl/pomysly_na_srodowiska.md). Ćwiczenie: defuzja poznawcza (jak w przykładzie „Liście na strumieniu”, w formie bardziej interaktywnej) połączona z ćwiczeniami nr 1 „Jedna minuta z dziełem” i nr 5 „Powrót do kotwicy” z [katalogu CBT i MBCT](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/blob/main/docs/pl/katalog_cwiczen_psychologicznych.md).
 
@@ -77,7 +77,7 @@ Na monitorze w prawym dolnym rogu widać stylizowaną dłoń: przy „wyciągani
 
 ## Dźwięk
 Wszystkie dźwięki są syntezowane skryptem `narzedzia/generuj_dzwieki.py` (Python 3 + numpy + scipy; stałe ziarno losowe, więc wynik jest powtarzalny) i zapisane w `assets/dzwieki/`:
-- `ambient_noc.wav` – pętla 24 s: szum wiatru w trawie i świerszcze (w dzień: `ambient_dzien.wav`, wiatr i rzadkie ptasie trele),
+- `ambient_noc.wav` – pętla 24 s: szum wiatru w trawie i świerszcze,
 - `wyciaganie.wav` – cichy, narastający ton przy wyciąganiu myśli,
 - `rzut.wav` – miękki świst rzutu,
 - `rozplyniecie.wav` – łagodny, dzwonkowy pogłos, gdy kula dociera do mgły.
@@ -87,14 +87,18 @@ Głośności: `AMBIENT_VOLUME`, `EFFECTS_VOLUME`, `PAUSE_VOLUME`; całość wył
 ## Lektor (voice over) – w przygotowaniu
 Każdy komunikat ma identyfikator (`teksty.py`). Jeśli istnieje plik `assets/lektor/<id>.wav`, program odtwarza go razem z napisem; każdy komunikat czyta raz na sesję, pauza zatrzymuje nagranie, a powrót z pauzy go nie powtarza. Skrypt do nagrania: [SKRYPT_LEKTORA.md](SKRYPT_LEKTORA.md) (generuje go `narzedzia/skrypt_lektora.py`). Nagrania docelowe nie są jeszcze gotowe; `python narzedzia/skrypt_lektora.py --espeak` tworzy robocze nagrania syntezatorem espeak-ng wyłącznie do sprawdzenia synchronizacji (nie dołączam ich do repozytorium).
 
-## Własne obrazy i pora dnia – w przygotowaniu
-Domyślny obraz to „Gwiaździsta noc”. Własne obrazy (`.jpg`/`.png`) można wrzucić do `assets/wlasne/`. Nazwa pliku kończąca się na `_dzien` (np. `letnie_pole_dzien.jpg`) przełącza scenę na dzień: jasne niebo i jasna mgła, zielona łąka i las, bez gwiazd i świetlików, dzienny ambient. Każda inna nazwa oznacza noc. Proporcje obrazu są odczytywane z pliku (obrazy pionowe zajmują węższy łuk nieba). Przy kilku dostępnych obrazach program na starcie pyta, który pokazać. Używaj wyłącznie obrazów, do których masz prawa, i wpisz je do [LICENCJE_ZASOBOW.md](LICENCJE_ZASOBOW.md). Do dopracowania: dobór kolorów terenu do konkretnego obrazu i teksty zależne od pory dnia.
+## Wtopienie obrazu w teren
+Obraz nie wisi w powietrzu, tylko przechodzi w teren sceny (`GROUND_BLEND = 'DOLINA'`, domyślnie):
+- **Jeden horyzont.** Linia namalowanych wzgórz (36% wysokości obrazu, `PAINTING_HORIZON`) leży 2° pod linią oczu, czyli na horyzoncie sceny. Niebo obrazu sięga do +38°, a wioska leży w dolinie, 8–20° w dół. Obraz zostaje na łuku 45 m przed uczestnikiem; zmienia się tylko to, pod jakim kątem widać każdy jego wiersz (`painting_elev`), więc z miejsca uczestnika obraz nie jest zniekształcony. Część pod horyzontem jest ściśnięta w pionie tylko ok. 1,1 raza.
+- **Skraj wzgórza.** W sektorze obrazu łąka kończy się lekko wyniesionym skrajem 4,3 m przed uczestnikiem (`BROW_DISTANCE`), a dalej teren opada stokiem 25° w dolinę. Skraj zasłania dolną krawędź obrazu dla oczu na wysokości ok. 1,3–1,8 m, więc nie ma szwu między obrazem a ziemią. Przy wyższych oczach zwiększ `BROW_DISTANCE`, przy niższych zmniejsz.
+- **Las i wzgórza wokół.** Przed obrazem nie ma drzew. Po bokach obrazu stoją wyższe drzewa („kulisy”), a wokół całej sceny biegnie niskie pasmo wzgórz, które po prawej stronie wznosi się do wysokości namalowanych wzgórz.
+- **Kolory.** Barwy skraju, stoku i pasma wzgórz (`brow`, `valley`, `ridge` w `PALETTE`) to przyciemnione średnie kolory wzgórz i doliny z obrazu. Pod horyzontem boczne krawędzie obrazu przechodzą w kolor terenu, nad nim w nocne niebo.
+- **Mgła i kule** działają jak wcześniej: kula rzucona w dół leci łukiem do doliny i odsłania wioskę.
 
-## Wtopienie obrazu w teren – w przygotowaniu
-Przy `GROUND_BLEND = True` dolna krawędź obrazu leży 1,5 m pod poziomem łąki (45 m od uczestnika), więc styk obrazu z ziemią zasłania teren i niższy las przed obrazem. Shader nie wygasza już dolnej krawędzi do koloru nieba, tylko przechodzi w kolor horyzontu (`horizon` w palecie), z nieregularną krawędzią. `GROUND_BLEND = False` przywraca układ z alfy 0.2 (obraz od 3 m w górę, wszystkie krawędzie wtopione w niebo). Do dopracowania: dopasowanie koloru terenu do dolnej części konkretnego obrazu i wzgórza przechodzące z łąki w krajobraz obrazu.
+`GROUND_BLEND = 'PROSTE'` przywraca układ z bety 0.3 (obraz od 1,5 m pod łąką w górę), a `'OFF'` układ z alfy 0.2 (obraz od 3 m w górę). Program pokazuje wyłącznie „Gwiaździstą noc”; wersja beta 0.3 miała jeszcze własne obrazy i tryb dzienny, które zostały usunięte, żeby dopracować jeden obraz.
 
 ## Instalacja, wersja Vizarda i zależności
-WorldViz Vizard 8.3.1 na Windows. Otwórz `main.py` w edytorze Vizarda, naciśnij F5 i wybierz Desktop lub VR (OpenXR). Pliki wczytywane są ścieżkami względnymi: obraz `assets/gwiazdzista_noc.jpg`, dźwięki `assets/dzwieki/`, opcjonalnie `assets/lektor/` i `assets/wlasne/` (zob. [LICENCJE_ZASOBOW.md](LICENCJE_ZASOBOW.md)). `teksty.py` musi leżeć obok `main.py`. Używane moduły Vizarda: `viz`, `vizact`, `vizinput`, `vizshape`, opcjonalnie `openxr`, `biopacndt`, `vizparallel`. Skrypty w `narzedzia/` uruchamia się zwykłym Pythonem 3 (nie są potrzebne do działania doświadczenia).
+WorldViz Vizard 8.3.1 na Windows. Otwórz `main.py` w edytorze Vizarda, naciśnij F5 i wybierz Desktop lub VR (OpenXR). Pliki wczytywane są ścieżkami względnymi: obraz `assets/gwiazdzista_noc.jpg`, dźwięki `assets/dzwieki/`, opcjonalnie `assets/lektor/` (zob. [LICENCJE_ZASOBOW.md](LICENCJE_ZASOBOW.md)). `teksty.py` musi leżeć obok `main.py`. Używane moduły Vizarda: `viz`, `vizact`, `vizinput`, `vizshape`, opcjonalnie `openxr`, `biopacndt`, `vizparallel`. Skrypty w `narzedzia/` uruchamia się zwykłym Pythonem 3 (nie są potrzebne do działania doświadczenia).
 
 ## Hipoteza dotycząca EDA i HRV
 Robocza: w porównaniu z wprowadzeniem (od 1 START do 11 EXERCISE_START) w zakończeniu (od 12 CLOSING_START do 2 END) spodziewamy się niższego poziomu przewodnictwa skóry (EDA) i wyższej zmienności rytmu serca (HRV, RMSSD), co wskazywałoby na spadek pobudzenia. Rzuty są oznaczane markerem `10 THOUGHT_RELEASED`, co pozwala analizować krótkotrwałe reakcje wokół aktu „puszczenia”. Okresy pauzy (13–14) należy wyłączyć z analizy.
@@ -102,7 +106,8 @@ Robocza: w porównaniu z wprowadzeniem (od 1 START do 11 EXERCISE_START) w zako�
 Markery: 1 START, 2 END, 3 TEST, 4 ABORT, 5 RESET, 10 THOUGHT_RELEASED, 11 EXERCISE_START, 12 CLOSING_START, 13 PAUSE, 14 RESUME.
 
 ## Testy i sprzęt
-- Desktop: NIE TESTOWANO w Vizardzie (brak stanowiska z Windows). Logikę sesji sprawdzono poza Vizardem na atrapie API Vizarda (8 scenariuszy, wszystkie zaliczone): pełna sesja 300 s z kolejnością znaczników START → EXERCISE_START → CLOSING_START → END i rozwianiem całej mgły; wszystkie komunikaty etapów; pauza (czas stoi, zasłona, ściszenie, PAUSE/RESUME); zakończenie w pauzie (ABORT, obraz odsłonięty); reset w trakcie z porównaniem stanu z początkowym i druga pełna sesja; wyjście ESC; lektor (każdy komunikat raz, wznowienie tylko trwającego nagrania); własne obrazy (proporcje z PNG, paleta dzienna, wybór obrazu). Shader mgły (noc i dzień, wtopienie w teren) wyrenderowano w WebGL w przeglądarce.
+- Desktop: NIE TESTOWANO w Vizardzie (brak stanowiska z Windows). Logikę sesji sprawdzono poza Vizardem na atrapie API Vizarda (8 scenariuszy, wszystkie zaliczone): pełna sesja 300 s z kolejnością znaczników START → EXERCISE_START → CLOSING_START → END i rozwianiem całej mgły; wszystkie komunikaty etapów; pauza (czas stoi, zasłona, ściszenie, PAUSE/RESUME); zakończenie w pauzie (ABORT, obraz odsłonięty); reset w trakcie z porównaniem stanu z początkowym i druga pełna sesja; wyjście ESC; lektor (każdy komunikat raz, wznowienie tylko trwającego nagrania). Shader mgły wyrenderowano w WebGL w przeglądarce.
+- Wtopienie w teren (beta 0.4): NIE TESTOWANO w Vizardzie. Geometrię policzoną przez `main.py` uruchomiony na atrapie API Vizarda wyrenderowano w WebGL z tym samym shaderem (widok na wprost, w bok, w dół, szeroki kąt jak w goglach, częściowa mgła). Sprawdzono też obliczeniowo: horyzont obrazu na −2,0°, siatka obrazu ciągła, skraj zasłania dolną krawędź obrazu dla oczu na wysokości 1,3–1,8 m (zapas 1,8–7°), a stok za skrajem nie zasłania widocznej części obrazu.
 - VR: NIE TESTOWANO (ścieżka OpenXR, spust, rzut i dłoń przypięta do kontrolera sprawdzone na atrapie; obrót dłoni względem kontrolera do ustawienia w goglach: `HAND_VR_EULER`).
 - BIOPAC: NIE TESTOWANO (domyślnie `MARKER_MODE = 'OFF'`).
 
@@ -119,7 +124,7 @@ Markery: 1 START, 2 END, 3 TEST, 4 ABORT, 5 RESET, 10 THOUGHT_RELEASED, 11 EXERC
 ## Znane problemy i plan przed zajęciami 4
 - Pierwszy test w Vizardzie na monitorze i w Quest 2 przez Link (zasłona pauzy, dłoń, głośności, czytelność napisów w goglach).
 - Nagranie lektora według [SKRYPT_LEKTORA.md](SKRYPT_LEKTORA.md) i decyzja, czy napisy zostają domyślnie włączone.
-- Dopracowanie wtopienia obrazu w teren (kolor terenu dopasowany do obrazu, wzgórza) i scen dziennych dla własnych obrazów.
+- Sprawdzenie wtopienia w teren w goglach: wysokość skraju przy realnej wysokości oczu uczestnika (siedząc i stojąc), czy wioska jest dobrze widoczna, czy kulisy nie zasłaniają za dużo.
 - Ewentualne skrócenie lub wydłużenie etapów po próbach z uczestnikami.
 
 ## Zasoby i autorstwo

@@ -10,7 +10,6 @@ więc każde uruchomienie daje te same pliki.
 
 Dźwięki:
 - ambient_noc.wav      pętla 24 s: szum wiatru w trawie + świerszcze,
-- ambient_dzien.wav    pętla 24 s: szum wiatru + rzadkie, ciche ptasie trele,
 - wyciaganie.wav       1,2 s: cichy, narastający ton przy „wyciąganiu” myśli,
 - rzut.wav             0,9 s: miękki świst rzutu,
 - rozplyniecie.wav     3 s: łagodny, dzwonkowy pogłos rozpływania się kuli.
@@ -89,29 +88,8 @@ def crickets(seconds):
     return out
 
 
-def birds(seconds):
-    t = t_axis(seconds)
-    out = np.zeros(len(t))
-    at = rng.uniform(1, 4)
-    while at < seconds - 1.5:
-        for k in range(rng.integers(2, 5)):
-            s = int((at + k * 0.14) * RATE)
-            ln = int(0.09 * RATE)
-            tt = np.arange(ln) / RATE
-            f0 = rng.uniform(2600, 3400)
-            f = f0 + 900 * np.sin(np.pi * tt / tt[-1])
-            out[s:s + ln] += np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.hanning(ln)
-        at += rng.uniform(3.5, 7.0)
-    return out
-
-
 def ambient_night():
     x = normalize(wind(25.5), 0.30) + normalize(crickets(25.5), 0.05)
-    return normalize(loopable(x), 0.32)
-
-
-def ambient_day():
-    x = normalize(wind(25.5), 0.30) + normalize(birds(25.5), 0.04)
     return normalize(loopable(x), 0.32)
 
 
@@ -153,7 +131,6 @@ def dissolve():
 
 if __name__ == '__main__':
     save('ambient_noc.wav', ambient_night())
-    save('ambient_dzien.wav', ambient_day())
     save('wyciaganie.wav', gather())
     save('rzut.wav', throw())
     save('rozplyniecie.wav', dissolve())

@@ -30,12 +30,10 @@ def time_of(key):
         if k == key:
             s = STAGE_START[stage] + start
             return '%d:%02d' % (s // 60, s % 60), STAGE_NAME[stage]
-    for painting, steps in teksty.CLOSING.items():
-        for k, start, text in steps:
-            if k == key:
-                s = STAGE_START['closing'] + start
-                name = 'Zakończenie (%s)' % ('„Gwiaździsta noc”' if painting else 'własny obraz bez opisu')
-                return '%d:%02d' % (s // 60, s % 60), name
+    for k, start, text in teksty.CLOSING:
+        if k == key:
+            s = STAGE_START['closing'] + start
+            return '%d:%02d' % (s // 60, s % 60), STAGE_NAME['closing']
     return '—', 'stan'
 
 
