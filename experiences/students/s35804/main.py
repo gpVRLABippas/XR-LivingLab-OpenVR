@@ -149,6 +149,12 @@ PAINTINGS = [                        # plik, X, Z - w kolejności oglądania
 COVER_SECONDS = 2.5                  # ZMIANA 5: ile sekund trwa zwijanie zasłony
 VIEW_DISTANCE = 2.0                  # ZMIANA 6: z jakiej odległości oglądamy obraz (metry)
 
+
+# ZMIANA 8: dźwięki
+AUDIO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'audio')
+FOREST_VOLUME = 0.6                  # głośność tła: strumień i ptaki (0-1)
+BELL_VOLUME = 0.8                    # głośność dzwonka (0-1)
+
 class HardwareRig(object):
     def __init__(self):
         self.yaw, self.pitch = 0.0, START_PITCH   # ZMIANA 7: było 16.0
@@ -333,6 +339,17 @@ class Guide(object):
         wave = math.sin(self.time * 2.0)             # fala: od -1 do 1 i z powrotem
         self.arrow.setPosition([self.arrow_x, self.base_y + .08*wave, self.arrow_z])
         self.spot.alpha(.55 + .3*wave)               # krąg delikatnie pulsuje
+        
+def load_sound(filename, volume, loop=False):
+    # ZMIANA 8: wczytuje plik dźwiękowy z folderu audio i ustawia głośność.
+    path = os.path.join(AUDIO_DIR, filename)
+    if not os.path.exists(path):
+        print('BRAK PLIKU DŹWIĘKU:', path)
+        return None
+    sound = viz.addAudio(path)
+    sound.volume(volume)
+    sound.loop(viz.ON if loop else viz.OFF)
+    return sound
 
 def make_leaf(color):
     # Dwie lekko nachylone połowy dają wyraźny grzbiet liścia.
@@ -533,6 +550,17 @@ scene = StreamScene()
 paintings = [painting(f, x, z) for f, x, z in PAINTINGS]   # ZMIANA 4
 covers = [Cover(p) for p in paintings]                       # ZMIANA 5
 guide = Guide()                                              # ZMIANA 6
+forest_sound = load_sound('las_i_ptaki.wav', FOREST_VOLUME, loop=True)   # ZMIANA 8
+bell_sound = load_sound('dzwonek.wav', BELL_VOLUME)
+if forest_sound:
+    forest_sound.play()                                      # tło gra od startu
+
+
+def ring_bell():
+    # ZMIANA 8: dzwonek - sygnał końca minuty przy obrazie.
+    if bell_sound:
+        bell_sound.stop()                                    # przewiń na początek
+        bell_sound.play()
 experience = Experience(scene)
 buttons = ControllerButtons(rig.display, [
     ('CONTROLLER_A_BUTTON', experience.start),
