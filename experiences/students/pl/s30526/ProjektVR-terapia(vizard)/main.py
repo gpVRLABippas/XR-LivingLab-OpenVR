@@ -2,9 +2,13 @@
 """VR-SoundTherapy: zakrzywiony ekran z wideo + muzyka własna (FL Studio)
 + ekran powitalny z instrukcją + menu za plecami użytkownika (wybór wzrokiem).
 
+Przy starcie okno wyboru: Desktop / Monitor albo VR / Gogle (OpenXR).
+Quest: przez Link / Air Link (runtime OpenXR ustawiony na Meta/Oculus).
+
 Sterowanie:
   VR / wzrok : na starcie patrz ~1,5 s na "Rozpocznij";
                menu: odwróć się o 180°, patrz na przycisk ~1,5 s
+  Kontroler  : A = start/pauza, B = wyśrodkuj obraz (prawy kontroler)
   Klawiatura : Spacja = start/pauza, R = restart, C = wyśrodkuj obraz,
                Esc = wyjście
   Mysz       : rozglądanie się (tylko na monitorze, bez gogli)
@@ -13,9 +17,7 @@ import math
 import viz
 import vizact
 import vizshape
-
-viz.setMultiSample(4)
-viz.go()
+import vizinput
 
 # ================= PARAMETRY =================
 RADIUS     = 20.0           # odległość ekranu od głowy [m] (było 10)
@@ -49,21 +51,51 @@ TEXT_SCALE  = 0.055         # zwiększ, jeśli tekst w goglach jest za mały
 
 MOUSE_SENS  = 0.12          # czułość myszy (tryb monitora)
 
+# ================= START: MONITOR albo GOGLE VR (OpenXR) =================
+def start_display():
+    choice = vizinput.choose('Tryb wyświetlania',
+                             ['Desktop / Monitor', 'VR / Gogle (OpenXR)'])
+    viz.setMultiSample(4)
+    viz.go()
+    hmd = None
+    if choice == 1:
+        try:
+            import openxr
+            openxr.config.AssignDefaultInputActions = True
+            client = openxr.getClient()
+            if client is None:
+                raise RuntimeError('Brak runtime OpenXR')
+            # Na siedząco wystarczy LOCAL, więc jest ostatnią opcją zapasową
+            for name in ('REFERENCE_SPACE_STAGE', 'REFERENCE_SPACE_LOCAL_FLOOR',
+                         'REFERENCE_SPACE_LOCAL'):
+                space = getattr(openxr, name, None)
+                if space is not None and client.isReferenceSpaceSupported(space):
+                    client.setReferenceSpace(space)
+                    break
+            hmd = openxr.HMD(window=viz.MainWindow)
+            head = hmd.getSensor()
+            if head is None:
+                raise RuntimeError('Brak sensora głowy')
+            hmd.setMonoMirror(True)          # podgląd jednego oka na monitorze
+            viz.mouse.setOverride(viz.ON)
+            link = viz.link(head, viz.MainView)   # pełny obrót głowy: yaw + pitch + roll
+            print('VR / Gogle: OpenXR')
+            return ('VR', openxr, client, hmd, link)
+        except Exception as exc:
+            if hmd is not None:
+                try:
+                    hmd.remove()
+                except Exception:
+                    pass
+            print('Błąd VR, przechodzę na monitor:', exc)
+    print('Desktop / Monitor')
+    return ('DESKTOP', None, None, None, None)
+
+display = start_display()
+VR = display[0] == 'VR'
+
 viz.clearcolor(BG_COLOR)
 viz.MainWindow.clip(0.05, RADIUS * 3)   # ekran musi mieścić się w zasięgu kamery
-
-# ================= GOGLE VR (pełny obrót głowy) / MONITOR =================
-VR = False
-try:
-    import openvr
-    hmd = openvr.HMD()
-    if hmd.getSensor():
-        nav = viz.addGroup()
-        view_link = viz.link(nav, viz.MainView)
-        view_link.preMultLinkable(hmd.getSensor())   # yaw + pitch + roll z gogli
-        VR = True
-except Exception:
-    VR = False
 
 if not VR:
     # Monitor: rozglądanie się myszą na boki ORAZ w górę/dół
@@ -286,7 +318,7 @@ add_text(u"patrz na przycisk 1,5 s albo naciśnij Spację",
          [0, START_Y - BTN_H / 2 - 0.08, -0.01], 0.045, viz.ALIGN_CENTER_TOP)
 
 # Ustaw scenę przed użytkownikiem, gdy gogle już podają orientację
-vizact.ontimer2(0.5, 0, recenter)
+vizact.ontimer2(1.0, 0, recenter)
 
 # ================= MENU ZA PLECAMI =================
 menu = viz.addGroup(parent=stage)
@@ -348,6 +380,47 @@ def gaze():
             target['bar'].setScale([0.001, 1, 1])
             target['action']()
 vizact.ontimer(TICK, gaze)
+
+# ================= KONTROLER (OpenXR) =================
+class ControllerButtons(object):
+    """Tylko nowe naciśnięcia; ignoruje przytrzymanie po odzyskaniu fokusu."""
+    def __init__(self, display, bindings):
+        self.mode, self.xr, self.client, self.hmd, self.link = display
+        self.bindings = bindings
+        self.previous = None
+        self.warned = False
+
+    def update(self):
+        if self.mode != 'VR':
+            return
+        try:
+            if self.client.getSessionState() != self.xr.SESSION_STATE_FOCUSED:
+                self.previous = None
+                return
+            right = self.xr.getRightHand()
+            if right is None:
+                self.previous = None
+                return
+            current = [bool(right.getInputState(getattr(self.xr, name)))
+                       for name, callback in self.bindings]
+        except Exception as exc:
+            self.previous = None
+            if not self.warned:
+                print('Kontroler niedostępny, użyj klawiatury/wzroku:', exc)
+                self.warned = True
+            return
+        previous = self.previous
+        self.previous = current
+        if previous is not None:
+            for i, pressed in enumerate(current):
+                if pressed and not previous[i]:
+                    self.bindings[i][1]()
+
+controller = ControllerButtons(display, [
+    ('CONTROLLER_A_BUTTON', toggle_play),
+    ('CONTROLLER_B_BUTTON', recenter),
+])
+vizact.ontimer(0, controller.update)
 
 # ================= KLAWIATURA =================
 vizact.onkeydown(' ', toggle_play)
